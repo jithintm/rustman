@@ -25,18 +25,44 @@ jobs:
       - name: Build (Intel)
         run: cargo build --release --target x86_64-apple-darwin
 
-      - name: Create universal binary
+      - name: Create universal .app bundle
         run: |
           lipo -create \
             target/aarch64-apple-darwin/release/rustman \
             target/x86_64-apple-darwin/release/rustman \
-            -output rustman
-          tar -czf rustman-macos-universal.tar.gz rustman
+            -output rustman-universal
+
+          mkdir -p Rustman.app/Contents/MacOS
+          mkdir -p Rustman.app/Contents/Resources
+          cp rustman-universal Rustman.app/Contents/MacOS/rustman
+          chmod +x Rustman.app/Contents/MacOS/rustman
+
+          VERSION="${GITHUB_REF_NAME#v}"
+          cat > Rustman.app/Contents/Info.plist << EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key><string>rustman</string>
+            <key>CFBundleIdentifier</key><string>com.jithintm.rustman</string>
+            <key>CFBundleName</key><string>Rustman</string>
+            <key>CFBundleDisplayName</key><string>Rustman</string>
+            <key>CFBundleVersion</key><string>${VERSION}</string>
+            <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>NSHighResolutionCapable</key><true/>
+            <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+            <key>LSMinimumSystemVersion</key><string>12.0</string>
+          </dict>
+          </plist>
+          EOF
+
+          zip -r Rustman-macos-universal.zip Rustman.app
 
       - name: Upload to release
         uses: softprops/action-gh-release@v2
         with:
-          files: rustman-macos-universal.tar.gz
+          files: Rustman-macos-universal.zip
           generate_release_notes: true
 
   build-linux:
