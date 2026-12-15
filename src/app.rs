@@ -174,6 +174,10 @@ pub struct RustmanApp {
     import_text: String,
     import_error: Option<String>,
     import_kind: ImportKind,
+
+    // Update checker
+    update_available: Option<String>,  // Some("v0.2.0") when a newer version exists
+    update_rx: Option<Receiver<String>>,
 }
 
 impl RustmanApp {
@@ -257,6 +261,8 @@ impl RustmanApp {
             import_text: String::new(),
             import_error: None,
             import_kind: ImportKind::Curl,
+            update_available: None,
+            update_rx: None,
         };
 
         if app.state.environments.is_empty() {
@@ -265,6 +271,27 @@ impl RustmanApp {
                 vars: Default::default(),
             });
         }
+
+        // ── Background update check ───────────────────────────────────────
+        let (utx, urx) = mpsc::channel::<String>();
+        app.update_rx = Some(urx);
+        thread::spawn(move || {
+            const CURRENT: &str = env!("CARGO_PKG_VERSION");
+            let url = "https://api.github.com/repos/jithintm/rustman/releases/latest";
+            let Ok(resp) = reqwest::blocking::Client::builder()
+                .user_agent("rustman-updater")
+                .timeout(std::time::Duration::from_secs(8))
+                .build()
+                .and_then(|c| c.get(url).send())
+            else { return; };
+            let Ok(json) = resp.json::<serde_json::Value>() else { return; };
+            let Some(tag) = json["tag_name"].as_str() else { return; };
+            let latest = tag.trim_start_matches('v');
+            if latest != CURRENT {
+                let _ = utx.send(tag.to_string());
+            }
+        });
+
         app
     }
 
@@ -1011,6 +1038,29 @@ impl RustmanApp {
 
     // ── Environment popover ───────────────────────────────────────────────────
     fn draw_env_toolbar(&mut self, ui: &mut Ui) {
+        // Update badge — shown above env controls when a new version is available
+        if let Some(ref ver) = self.update_available.clone() {
+            ui.add_space(6.0);
+            Frame::none()
+                .fill(PRIMARY_CONT)
+                .corner_radius(SHAPE_FULL)
+                .inner_margin(Margin::symmetric(10, 4))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        ui.colored_label(ON_PRIM_CONT, RichText::new(format!("{ver} available")).size(11.0));
+                        if ui.add(egui::Button::new(RichText::new("Download").color(PRIMARY).size(11.0))
+                            .fill(Color32::TRANSPARENT).frame(false)).clicked()
+                        {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(
+                                "https://github.com/jithintm/rustman/releases/latest"
+                            ));
+                        }
+                    });
+                });
+            ui.add_space(4.0);
+        }
+
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             // Environment dropdown — small, text-only
@@ -1199,6 +1249,15 @@ impl RustmanApp {
 
 impl eframe::App for RustmanApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Poll update checker
+        if self.update_available.is_none() {
+            if let Some(ref rx) = self.update_rx {
+                if let Ok(ver) = rx.try_recv() {
+                    self.update_available = Some(ver);
+                }
+            }
+        }
+
         // Poll HTTP result
         if let Ok(result) = self.rx.try_recv() {
             self.loading = false;
