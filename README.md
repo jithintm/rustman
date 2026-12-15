@@ -2,7 +2,7 @@
 
 A local-first API client built entirely in Rust — inspired by Postman and [Ardia](https://ardia.dev), with a clean dark navy UI and seamless macOS integration.
 
-![Rustman screenshot](assets/screenshot.png)
+![Rustman screenshot](assets/preview.png)
 
 ## Features
 
