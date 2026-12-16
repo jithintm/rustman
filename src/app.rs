@@ -27,8 +27,9 @@ const FILL2:       Color32 = Color32::from_rgb(28,  30,  46);
 
 // Per-theme accent and sidebar colors are set via ctx.set_visuals + stored in ThemeState
 const PRIMARY:        Color32 = Color32::from_rgb(255, 149,   0);
-const PRIMARY_CONT:   Color32 = Color32::from_rgb(72,  38,   0);
-const ON_PRIM_CONT:   Color32 = Color32::from_rgb(255, 200, 130);
+// 14% tint of PRIMARY on panel_bg (rgb(15,15,26)): precomputed so egui doesn't blend on wrong surface
+const PRIMARY_CONT:   Color32 = Color32::from_rgb(49,  34,  22);
+const ON_PRIM_CONT:   Color32 = Color32::from_rgb(255, 149,   0);
 const SECONDARY:      Color32 = Color32::from_rgb(140, 148, 180);
 const SEC_CONT:       Color32 = Color32::from_rgb(28,  30,  48);
 
@@ -73,42 +74,44 @@ struct ThemePalette {
 }
 
 fn theme_palette(theme: &Theme) -> ThemePalette {
+    // accent_cont = 14% tint of accent (matches mockup rgba(accent, 0.14))
+    // on_accent_cont = the accent color itself (for text/icons on the tint bg)
     match theme {
         Theme::NavyOrange => ThemePalette {
             accent: Color32::from_rgb(255, 149, 0),
-            accent_cont: Color32::from_rgb(72, 38, 0),
-            on_accent_cont: Color32::from_rgb(255, 200, 130),
-            sidebar_bg: Color32::from_rgb(14, 16, 26),
-            panel_bg: Color32::from_rgb(18, 20, 32),
-            tab_active: Color32::from_rgb(26, 28, 44),
-            tab_bar_bg: Color32::from_rgb(12, 12, 20),
+            accent_cont: Color32::from_rgba_unmultiplied(255, 149, 0, 36),
+            on_accent_cont: Color32::from_rgb(255, 149, 0),
+            sidebar_bg: Color32::from_rgb(13, 13, 22),
+            panel_bg: Color32::from_rgb(15, 15, 26),
+            tab_active: Color32::from_rgba_unmultiplied(255, 255, 255, 10),
+            tab_bar_bg: Color32::from_rgb(13, 13, 22),
         },
         Theme::SlateBlue => ThemePalette {
-            accent: Color32::from_rgb(60, 150, 255),
-            accent_cont: Color32::from_rgb(10, 36, 80),
-            on_accent_cont: Color32::from_rgb(160, 200, 255),
-            sidebar_bg: Color32::from_rgb(14, 18, 30),
-            panel_bg: Color32::from_rgb(18, 22, 36),
-            tab_active: Color32::from_rgb(24, 30, 50),
+            accent: Color32::from_rgb(10, 132, 255),
+            accent_cont: Color32::from_rgba_unmultiplied(10, 132, 255, 36),
+            on_accent_cont: Color32::from_rgb(10, 132, 255),
+            sidebar_bg: Color32::from_rgb(10, 14, 24),
+            panel_bg: Color32::from_rgb(14, 18, 30),
+            tab_active: Color32::from_rgba_unmultiplied(255, 255, 255, 10),
             tab_bar_bg: Color32::from_rgb(10, 14, 24),
         },
         Theme::BlackAmber => ThemePalette {
-            accent: Color32::from_rgb(217, 119, 6),
-            accent_cont: Color32::from_rgb(50, 28, 0),
-            on_accent_cont: Color32::from_rgb(255, 190, 80),
-            sidebar_bg: Color32::from_rgb(12, 10, 8),
-            panel_bg: Color32::from_rgb(16, 14, 12),
-            tab_active: Color32::from_rgb(24, 20, 16),
-            tab_bar_bg: Color32::from_rgb(8, 6, 4),
+            accent: Color32::from_rgb(255, 196, 0),
+            accent_cont: Color32::from_rgba_unmultiplied(255, 196, 0, 36),
+            on_accent_cont: Color32::from_rgb(255, 196, 0),
+            sidebar_bg: Color32::from_rgb(8, 8, 8),
+            panel_bg: Color32::from_rgb(12, 12, 12),
+            tab_active: Color32::from_rgba_unmultiplied(255, 255, 255, 10),
+            tab_bar_bg: Color32::from_rgb(8, 8, 8),
         },
         Theme::EspressoPurple => ThemePalette {
-            accent: Color32::from_rgb(155, 48, 255),
-            accent_cont: Color32::from_rgb(40, 10, 70),
-            on_accent_cont: Color32::from_rgb(210, 160, 255),
-            sidebar_bg: Color32::from_rgb(18, 12, 20),
-            panel_bg: Color32::from_rgb(22, 15, 26),
-            tab_active: Color32::from_rgb(32, 20, 38),
-            tab_bar_bg: Color32::from_rgb(14, 8, 16),
+            accent: Color32::from_rgb(191, 90, 242),
+            accent_cont: Color32::from_rgba_unmultiplied(191, 90, 242, 36),
+            on_accent_cont: Color32::from_rgb(191, 90, 242),
+            sidebar_bg: Color32::from_rgb(14, 10, 18),
+            panel_bg: Color32::from_rgb(18, 13, 24),
+            tab_active: Color32::from_rgba_unmultiplied(255, 255, 255, 10),
+            tab_bar_bg: Color32::from_rgb(14, 10, 18),
         },
     }
 }
@@ -302,7 +305,11 @@ impl RustmanApp {
         v.widgets.active.bg_fill           = FILL;
         v.widgets.active.bg_stroke         = Stroke::NONE;
         v.widgets.active.fg_stroke         = Stroke::new(1.0_f32, ON_SURF);
-        v.selection.bg_fill  = PRIMARY.gamma_multiply(0.3);
+        v.widgets.open.bg_fill             = FILL2;
+        v.widgets.open.bg_stroke           = Stroke::NONE;  // removes yellow ring on open ComboBox
+        v.widgets.open.fg_stroke           = Stroke::new(1.0_f32, ON_SURF);
+        // Neutral selection highlight — orange on SURF bg would composite to brownish amber
+        v.selection.bg_fill  = Color32::from_rgb(45, 47, 65);
         v.selection.stroke   = Stroke::NONE;
         v.hyperlink_color    = BLUE_SEND;
         cc.egui_ctx.set_visuals(v);
@@ -522,11 +529,11 @@ impl RustmanApp {
 
                     let resp = Frame::none()
                         .fill(fill)
-                        .corner_radius(SHAPE_MEDIUM)
-                        .inner_margin(Margin::symmetric(10, 6))
+                        .corner_radius(SHAPE_SMALL)
+                        .inner_margin(Margin { left: 10, right: 8, top: 3, bottom: 3 })
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                ui.set_height(28.0);
+                                ui.set_height(24.0);
                                 let dot = if dirty { "●" } else { "·" };
                                 ui.colored_label(mc, dot);
                                 ui.add_space(2.0);
@@ -573,57 +580,75 @@ impl RustmanApp {
                 self.active_tab = self.tabs.len() - 1;
             }
 
-            // Right: environment selector
+            // Right side: env pill (rightmost) + protocol switcher — matches mockup layout
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(8.0);
+                ui.add_space(12.0);
 
-                // Settings
-                if ui.add(
-                    egui::Button::new(RichText::new("⚙").size(14.0).color(TEXT_DIM))
-                        .fill(Color32::TRANSPARENT).frame(false)
-                        .min_size(Vec2::new(28.0, 28.0)),
-                ).clicked() {
-                    self.show_settings = !self.show_settings;
-                }
-
-                // Code
-                if ui.add(
-                    egui::Button::new(RichText::new("{ }").size(12.0).color(TEXT_DIM))
-                        .fill(Color32::TRANSPARENT).frame(false),
-                ).clicked() {
-                    self.codegen_open = !self.codegen_open;
-                    self.regenerate_code();
-                }
-
-                // Import
-                if ui.add(
-                    egui::Button::new(RichText::new("↓ Import").size(12.0).color(TEXT_DIM))
-                        .fill(Color32::TRANSPARENT).frame(false),
-                ).clicked() {
-                    self.import_open = !self.import_open;
-                    self.import_error = None;
-                }
-
-                ui.add_space(4.0);
-
-                // Environment picker
+                // Env pill — rightmost, like mockup
                 let env_names: Vec<String> = self.state.environments.iter().map(|e| e.name.clone()).collect();
-                let env_label = env_names.get(self.state.active_env).map(|s| s.as_str()).unwrap_or("No Env");
-                egui::ComboBox::from_id_salt("env_tabbar")
-                    .selected_text(RichText::new(env_label).color(TEXT_MID).size(12.0))
-                    .width(110.0)
-                    .show_ui(ui, |ui| {
-                        for (i, name) in env_names.iter().enumerate() {
-                            ui.selectable_value(&mut self.state.active_env, i, name);
-                        }
+                let env_label = env_names.get(self.state.active_env).cloned().unwrap_or_else(|| "No Environment".into());
+                Frame::none()
+                    .fill(FILL2)
+                    .corner_radius(SHAPE_FULL)
+                    .inner_margin(Margin { left: 10, right: 10, top: 3, bottom: 3 })
+                    .show(ui, |ui| {
+                        // In RTL context: add ComboBox first (rightmost), dot second (leftmost)
+                        // → visual result is [• dev ▼] with dot on the left
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 5.0;
+                            egui::ComboBox::from_id_salt("env_tabbar_pill")
+                                .selected_text(RichText::new(&env_label).color(TEXT_MID).size(11.0))
+                                .width(90.0)
+                                .show_ui(ui, |ui| {
+                                    for (i, name) in env_names.iter().enumerate() {
+                                        ui.selectable_value(&mut self.state.active_env, i, name);
+                                    }
+                                    ui.separator();
+                                    if ui.selectable_label(false, "+ Edit environments").clicked() {
+                                        self.env_editor_open = true;
+                                    }
+                                });
+                            let (dot_r, _) = ui.allocate_exact_size(Vec2::splat(6.0), egui::Sense::hover());
+                            ui.painter().circle_filled(dot_r.center(), 3.0, Color32::from_rgb(48, 209, 88));
+                        });
                     });
 
-                if ui.add(
-                    egui::Button::new(RichText::new("Envs").size(12.0).color(TEXT_DIM))
-                        .fill(Color32::TRANSPARENT).frame(false),
-                ).clicked() {
-                    self.env_editor_open = !self.env_editor_open;
-                }
+                ui.add_space(6.0);
+
+                // Protocol switcher: REST | gRPC — left of env pill
+                // In RTL layout: add gRPC first (rightmost), then REST (leftmost)
+                // Visually reads: REST | gRPC left-to-right
+                let cur_proto = if self.tabs.is_empty() { Protocol::Rest } else { self.tabs[self.active_tab].request.protocol.clone() };
+                let is_rest = cur_proto == Protocol::Rest;
+                Frame::none()
+                    .fill(FILL2)
+                    .corner_radius(SHAPE_MEDIUM)
+                    .inner_margin(Margin::symmetric(2, 2))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 0.0;
+                            // In RTL: gRPC added first = right side visually
+                            if ui.add(
+                                egui::Button::new(RichText::new("gRPC").size(11.0).color(if !is_rest { palette.on_accent_cont } else { TEXT_DIM }))
+                                    .fill(if !is_rest { PRIMARY_CONT } else { Color32::TRANSPARENT })
+                                    .stroke(Stroke::NONE)
+                                    .corner_radius(SHAPE_MEDIUM)
+                                    .min_size(Vec2::new(44.0, 22.0)),
+                            ).clicked() && is_rest && !self.tabs.is_empty() {
+                                self.tabs[self.active_tab].request.protocol = Protocol::Grpc;
+                            }
+                            // REST added second = left side visually
+                            if ui.add(
+                                egui::Button::new(RichText::new("REST").size(11.0).color(if is_rest { palette.on_accent_cont } else { TEXT_DIM }))
+                                    .fill(if is_rest { PRIMARY_CONT } else { Color32::TRANSPARENT })
+                                    .stroke(Stroke::NONE)
+                                    .corner_radius(SHAPE_MEDIUM)
+                                    .min_size(Vec2::new(44.0, 22.0)),
+                            ).clicked() && !is_rest && !self.tabs.is_empty() {
+                                self.tabs[self.active_tab].request.protocol = Protocol::Rest;
+                            }
+                        });
+                    });
             });
         });
 
@@ -640,35 +665,112 @@ impl RustmanApp {
     // ── Icon rail ────────────────────────────────────────────────────────────
 
     fn draw_icon_rail(&mut self, ui: &mut Ui, palette: &ThemePalette) {
-        // top padding for traffic lights row
-        ui.add_space(4.0);
+        ui.add_space(8.0);
+        // Orange logo dot
+        let (r, _) = ui.allocate_exact_size(Vec2::splat(10.0), egui::Sense::hover());
+        ui.painter().circle_filled(r.center(), 4.0, palette.accent);
+        ui.add_space(10.0);
 
-        let items: &[(&str, SidebarSection)] = &[
-            ("☰", SidebarSection::Collections),
-            ("↺", SidebarSection::History),
-            ("≡", SidebarSection::Environments),
+        let sections = [
+            (SidebarSection::Collections, "collections"),
+            (SidebarSection::History, "history"),
+            (SidebarSection::Environments, "envs"),
         ];
 
-        for (icon, section) in items {
+        for (section, id) in &sections {
             let active = self.sidebar_section == *section;
-            let fill = if active { palette.accent_cont } else { Color32::TRANSPARENT };
             let col = if active { palette.accent } else { TEXT_DIM };
-            if ui.add(
-                egui::Button::new(RichText::new(*icon).size(16.0).color(col))
-                    .fill(fill)
-                    .stroke(Stroke::NONE)
-                    .corner_radius(SHAPE_MEDIUM)
-                    .min_size(Vec2::new(36.0, 36.0)),
-            ).clicked() {
+            // Use PRIMARY_CONT (precomputed opaque 14% tint) — semi-transparent composites oddly on sidebar bg
+            let fill = if active { PRIMARY_CONT } else { Color32::TRANSPARENT };
+
+            let (rect, resp) = ui.allocate_exact_size(Vec2::splat(36.0), egui::Sense::click());
+            if ui.is_rect_visible(rect) {
+                // hover/active background
+                let hover_fill = if resp.hovered() && !active {
+                    Color32::from_white_alpha(8)
+                } else { fill };
+                ui.painter().rect_filled(rect, SHAPE_MEDIUM, hover_fill);
+
+                let c = rect.center();
+                let p = ui.painter();
+                match id {
+                    &"collections" => {
+                        // Bullseye: inner filled dot + outer circle ring
+                        p.circle_filled(c, 3.0, col);
+                        p.circle_stroke(c, 6.0, Stroke::new(1.3, col));
+                        // dashed effect: two tiny gaps (erase with bg color)
+                        let bg = palette.tab_bar_bg;
+                        p.line_segment([c + Vec2::new(-6.5, 0.0), c + Vec2::new(-5.3, 0.0)], Stroke::new(1.5, bg));
+                        p.line_segment([c + Vec2::new(5.3, 0.0), c + Vec2::new(6.5, 0.0)], Stroke::new(1.5, bg));
+                        p.line_segment([c + Vec2::new(0.0, -6.5), c + Vec2::new(0.0, -5.3)], Stroke::new(1.5, bg));
+                        p.line_segment([c + Vec2::new(0.0, 5.3), c + Vec2::new(0.0, 6.5)], Stroke::new(1.5, bg));
+                    }
+                    &"history" => {
+                        // Clock: circle + hands
+                        p.circle_stroke(c, 5.5, Stroke::new(1.4, col));
+                        p.line_segment([c, c + Vec2::new(0.0, -3.5)], Stroke::new(1.4, col));
+                        p.line_segment([c, c + Vec2::new(2.0, 1.5)], Stroke::new(1.4, col));
+                    }
+                    &"envs" => {
+                        // Three horizontal lines (env vars)
+                        let st = Stroke::new(1.4, col);
+                        p.line_segment([c + Vec2::new(-5.0, -4.0), c + Vec2::new(5.0, -4.0)], st);
+                        p.line_segment([c + Vec2::new(-5.0, 0.0), c + Vec2::new(3.0, 0.0)], st);
+                        p.line_segment([c + Vec2::new(-5.0, 4.0), c + Vec2::new(5.0, 4.0)], st);
+                    }
+                    _ => {}
+                }
+            }
+
+            if resp.clicked() {
                 self.sidebar_section = section.clone();
             }
             ui.add_space(2.0);
         }
+
+        // Settings gear at bottom
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
+            ui.add_space(10.0);
+            let (rect, resp) = ui.allocate_exact_size(Vec2::splat(36.0), egui::Sense::click());
+            if ui.is_rect_visible(rect) {
+                if resp.hovered() {
+                    ui.painter().rect_filled(rect, SHAPE_MEDIUM, Color32::from_white_alpha(8));
+                }
+                let c = rect.center();
+                let p = ui.painter();
+                p.circle_stroke(c, 2.5, Stroke::new(1.4, TEXT_DIM));
+                for i in 0..8 {
+                    let angle = i as f32 * std::f32::consts::PI / 4.0;
+                    let inner = c + Vec2::new(angle.cos(), angle.sin()) * 4.2;
+                    let outer = c + Vec2::new(angle.cos(), angle.sin()) * 6.0;
+                    p.line_segment([inner, outer], Stroke::new(1.4, TEXT_DIM));
+                }
+            }
+            if resp.clicked() { self.show_settings = !self.show_settings; }
+        });
     }
 
     // ── Collection tree ──────────────────────────────────────────────────────
 
     fn draw_collection_tree(&mut self, ui: &mut Ui, palette: &ThemePalette) {
+        // Header: "Collections" title + "+" new collection button
+        ui.horizontal(|ui| {
+            ui.colored_label(ON_SURF, RichText::new("Collections").strong().size(13.0));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add(
+                    egui::Button::new(RichText::new("+").color(palette.accent).size(18.0))
+                        .fill(Color32::TRANSPARENT).frame(false),
+                ).on_hover_text("New collection").clicked() {
+                    self.new_collection_name = "New Collection".into();
+                    let name: String = self.new_collection_name.drain(..).collect();
+                    self.state.collections.push(crate::model::Collection::new(name));
+                    store::save(&self.state);
+                }
+            });
+        });
+
+        ui.add_space(6.0);
+
         // Search bar
         Frame::none()
             .fill(FILL2)
@@ -685,30 +787,11 @@ impl RustmanApp {
             });
 
         ui.add_space(6.0);
-
-        // New collection row
-        ui.horizontal(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.new_collection_name)
-                    .hint_text("+ New collection")
-                    .frame(false)
-                    .text_color(TEXT_MID)
-                    .desired_width(f32::INFINITY),
-            );
-            if !self.new_collection_name.is_empty() {
-                if ui.add(
-                    egui::Button::new(RichText::new("↵").color(palette.accent).size(14.0))
-                        .fill(Color32::TRANSPARENT).frame(false),
-                ).clicked() {
-                    let name: String = self.new_collection_name.drain(..).collect();
-                    self.state.collections.push(crate::model::Collection::new(name));
-                    store::save(&self.state);
-                }
-            }
-        });
-
-        ui.add_space(4.0);
         let filter = self.sidebar_search.to_lowercase();
+
+        // Active tab's request identity (for sidebar highlight)
+        let active_name = self.tabs.get(self.active_tab).map(|t| t.request.name.clone()).unwrap_or_default();
+        let active_url  = self.tabs.get(self.active_tab).map(|t| t.request.url.clone()).unwrap_or_default();
 
         // Collect actions to execute after the UI loop
         let mut load_req: Option<RequestSpec> = None;
@@ -744,29 +827,33 @@ impl RustmanApp {
                 let coll_expanded = *coll_expanded;
 
                 ui.push_id(ci, |ui| {
-                    // Collection header
+                    // Collection header — single row: arrow + dot + name + actions (right)
+                    let coll_colors = [
+                        Color32::from_rgb(255, 149,   0), // orange
+                        Color32::from_rgb(10,  132, 255), // blue
+                        Color32::from_rgb(191,  90, 242), // purple
+                        Color32::from_rgb(48,  209,  88), // green
+                    ];
+                    let dot_color = coll_colors[_color_idx % coll_colors.len()];
                     let header_resp = ui.horizontal(|ui| {
-                        let arrow = if coll_expanded { "▾" } else { "▸" };
-                        ui.colored_label(TEXT_DIM, arrow);
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        draw_caret(ui, coll_expanded, TEXT_DIM);
+                        // Colored square dot
+                        let (dr, _) = ui.allocate_exact_size(Vec2::new(10.0, 10.0), egui::Sense::hover());
+                        ui.painter().rect_filled(dr, 2.0, dot_color);
                         ui.colored_label(ON_SURF, RichText::new(coll_name).strong().size(12.5));
+                        // Right-aligned action buttons
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.spacing_mut().item_spacing.x = 2.0;
+                            if ui.add(egui::Button::new(RichText::new("×").color(TEXT_DIM).size(13.0))
+                                .fill(Color32::TRANSPARENT).frame(false))
+                                .on_hover_text("Delete").clicked() { del_col = Some(ci); }
+                        });
                     });
 
                     if header_resp.response.interact(egui::Sense::click()).clicked() {
                         self.state.collections[ci].expanded = !self.state.collections[ci].expanded;
                     }
-
-                    // Collection actions (delete, export)
-                    ui.horizontal(|ui| {
-                        ui.add_space(16.0);
-                        if ui.small_button(RichText::new("🗑").color(TEXT_DIM)).clicked() {
-                            del_col = Some(ci);
-                        }
-                        if ui.small_button(RichText::new("↓").color(TEXT_DIM))
-                            .on_hover_text("Export as Postman JSON").clicked()
-                        {
-                            export_col = Some(ci);
-                        }
-                    });
 
                     if coll_expanded {
                         // Folders
@@ -774,34 +861,48 @@ impl RustmanApp {
                             let fi = *fi;
                             ui.push_id(fi + 1000, |ui| {
                                 ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 4.0;
                                     ui.add_space(12.0);
-                                    ui.colored_label(TEXT_DIM, "📁");
+                                    draw_caret(ui, true, TEXT_DIM); // folders always "open" visually
                                     ui.colored_label(TEXT_MID, RichText::new(folder_name).size(12.0));
-                                    if ui.small_button(RichText::new("✕").color(TEXT_DIM)).clicked() {
-                                        del_folder = Some((ci, fi));
-                                    }
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        if ui.add(egui::Button::new(RichText::new("×").color(TEXT_DIM).size(13.0))
+                                            .fill(Color32::TRANSPARENT).frame(false))
+                                            .on_hover_text("Delete folder").clicked() { del_folder = Some((ci, fi)); }
+                                    });
                                 });
                                 for (ri, req_name, req_method) in folder_reqs {
                                     let ri = *ri;
                                     if !filter.is_empty()
                                         && !req_name.to_lowercase().contains(&filter)
                                     { continue; }
+                                    let is_active_req = !active_name.is_empty() && active_name == *req_name
+                                        || (!active_url.is_empty() && active_url == self.state.collections[ci].folders[fi].requests[ri].url);
                                     ui.push_id(ri + 2000, |ui| {
-                                        ui.horizontal(|ui| {
+                                        let resp = ui.horizontal(|ui| {
                                             ui.add_space(24.0);
                                             let mc = method_color_from_str(req_method);
                                             ui.colored_label(mc, RichText::new(req_method).size(9.5).strong());
                                             if ui.add(
                                                 egui::Label::new(
-                                                    RichText::new(req_name).color(TEXT_MID).size(12.0)
+                                                    RichText::new(req_name).color(if is_active_req { ON_SURF } else { TEXT_MID }).size(12.0)
                                                 ).sense(egui::Sense::click())
                                             ).clicked() {
                                                 load_req = Some(self.state.collections[ci].folders[fi].requests[ri].clone());
                                             }
-                                            if ui.small_button(RichText::new("✕").color(TEXT_DIM)).clicked() {
-                                                del_req_folder = Some((ci, fi, ri));
-                                            }
+                                            if ui.add(egui::Button::new(RichText::new("×").color(TEXT_DIM).size(13.0))
+                                                .fill(Color32::TRANSPARENT).frame(false))
+                                                .on_hover_text("Remove").clicked() { del_req_folder = Some((ci, fi, ri)); }
                                         });
+                                        if is_active_req {
+                                            let r = resp.response.rect;
+                                            let tint = Color32::from_rgba_unmultiplied(255, 149, 0, 18);
+                                            ui.painter().rect_filled(r, 3u8, tint);
+                                            ui.painter().line_segment(
+                                                [Pos2::new(r.left(), r.top()), Pos2::new(r.left(), r.bottom())],
+                                                Stroke::new(2.0, PRIMARY),
+                                            );
+                                        }
                                     });
                                 }
                             });
@@ -813,22 +914,33 @@ impl RustmanApp {
                             if !filter.is_empty() && !req_name.to_lowercase().contains(&filter) {
                                 continue;
                             }
+                            let is_active_req = !active_name.is_empty() && active_name == *req_name
+                                || (!active_url.is_empty() && active_url == self.state.collections[ci].requests[ri].url);
                             ui.push_id(ri + 3000, |ui| {
-                                ui.horizontal(|ui| {
+                                let resp = ui.horizontal(|ui| {
                                     ui.add_space(12.0);
                                     let mc = method_color_from_str(req_method);
                                     ui.colored_label(mc, RichText::new(req_method).size(9.5).strong());
                                     if ui.add(
                                         egui::Label::new(
-                                            RichText::new(req_name).color(TEXT_MID).size(12.0)
+                                            RichText::new(req_name).color(if is_active_req { ON_SURF } else { TEXT_MID }).size(12.0)
                                         ).sense(egui::Sense::click())
                                     ).clicked() {
                                         load_req = Some(self.state.collections[ci].requests[ri].clone());
                                     }
-                                    if ui.small_button(RichText::new("✕").color(TEXT_DIM)).clicked() {
-                                        del_req_root = Some((ci, ri));
-                                    }
+                                    if ui.add(egui::Button::new(RichText::new("×").color(TEXT_DIM).size(13.0))
+                                        .fill(Color32::TRANSPARENT).frame(false))
+                                        .on_hover_text("Remove").clicked() { del_req_root = Some((ci, ri)); }
                                 });
+                                if is_active_req {
+                                    let r = resp.response.rect;
+                                    let tint = Color32::from_rgba_unmultiplied(255, 149, 0, 18);
+                                    ui.painter().rect_filled(r, 3u8, tint);
+                                    ui.painter().line_segment(
+                                        [Pos2::new(r.left(), r.top()), Pos2::new(r.left(), r.bottom())],
+                                        Stroke::new(2.0, PRIMARY),
+                                    );
+                                }
                             });
                         }
                     }
@@ -915,7 +1027,13 @@ impl RustmanApp {
         let names: Vec<String> = self.state.environments.iter().map(|e| e.name.clone()).collect();
         for (i, name) in names.iter().enumerate() {
             let active = i == self.state.active_env;
-            if ui.selectable_label(active, RichText::new(name).size(13.0)).clicked() {
+            let fill = if active { PRIMARY_CONT } else { Color32::TRANSPARENT };
+            let col  = if active { ON_PRIM_CONT } else { TEXT_MID };
+            if ui.add(
+                egui::Button::new(RichText::new(name.as_str()).color(col).size(13.0))
+                    .fill(fill).stroke(Stroke::NONE).corner_radius(SHAPE_MEDIUM)
+                    .min_size(Vec2::new(f32::INFINITY, 28.0)),
+            ).clicked() {
                 self.state.active_env = i;
             }
         }
@@ -989,44 +1107,27 @@ impl RustmanApp {
     fn draw_rest_editor(&mut self, ui: &mut Ui, ctx: &egui::Context, palette: &ThemePalette) {
         let idx = self.active_tab;
 
-        // Request name
-        ui.add(
-            egui::TextEdit::singleline(&mut self.tabs[idx].request.name)
-                .hint_text("Request name")
-                .text_color(TEXT_BRIGHT)
-                .font(FontId::proportional(15.0))
-                .frame(false)
-                .desired_width(f32::INFINITY),
-        );
-        ui.add_space(4.0);
-
-        // Protocol switcher + URL bar
+        // URL bar
         ui.horizontal(|ui| {
-            // Protocol pill
-            let is_rest = self.tabs[idx].request.protocol == Protocol::Rest;
-            if ui.add(
-                egui::Button::new(RichText::new("REST").size(11.0).color(if is_rest { palette.on_accent_cont } else { TEXT_DIM }))
-                    .fill(if is_rest { palette.accent_cont } else { Color32::TRANSPARENT })
-                    .stroke(Stroke::NONE)
-                    .corner_radius(SHAPE_FULL)
-                    .min_size(Vec2::new(42.0, 24.0)),
-            ).clicked() && !is_rest {
-                self.tabs[idx].request.protocol = Protocol::Rest;
-            }
-            if ui.add(
-                egui::Button::new(RichText::new("gRPC").size(11.0).color(if !is_rest { palette.on_accent_cont } else { TEXT_DIM }))
-                    .fill(if !is_rest { palette.accent_cont } else { Color32::TRANSPARENT })
-                    .stroke(Stroke::NONE)
-                    .corner_radius(SHAPE_FULL)
-                    .min_size(Vec2::new(42.0, 24.0)),
-            ).clicked() && is_rest {
-                self.tabs[idx].request.protocol = Protocol::Grpc;
-            }
-
-            ui.add_space(4.0);
-
-            // Method dropdown
+            // Method dropdown — colored pill matching method color
             let mc = method_color(&self.tabs[idx].request.method);
+            let mc_bg = Color32::from_rgba_unmultiplied(mc.r(), mc.g(), mc.b(), 30);
+            let mc_hov = Color32::from_rgba_unmultiplied(mc.r(), mc.g(), mc.b(), 50);
+            let prev_inactive = ui.visuals().widgets.inactive;
+            let prev_hovered  = ui.visuals().widgets.hovered;
+            let prev_open     = ui.visuals().widgets.open;
+            ui.visuals_mut().widgets.inactive.bg_fill        = mc_bg;
+            ui.visuals_mut().widgets.inactive.weak_bg_fill   = mc_bg;
+            ui.visuals_mut().widgets.inactive.corner_radius  = egui::CornerRadius::same(20);
+            ui.visuals_mut().widgets.inactive.bg_stroke      = Stroke::NONE;
+            ui.visuals_mut().widgets.hovered.bg_fill         = mc_hov;
+            ui.visuals_mut().widgets.hovered.weak_bg_fill    = mc_hov;
+            ui.visuals_mut().widgets.hovered.corner_radius   = egui::CornerRadius::same(20);
+            ui.visuals_mut().widgets.hovered.bg_stroke       = Stroke::NONE;
+            ui.visuals_mut().widgets.open.bg_fill            = mc_bg;
+            ui.visuals_mut().widgets.open.weak_bg_fill       = mc_bg;
+            ui.visuals_mut().widgets.open.corner_radius      = egui::CornerRadius::same(20);
+            ui.visuals_mut().widgets.open.bg_stroke          = Stroke::NONE;
             egui::ComboBox::from_id_salt("method_cb")
                 .selected_text(RichText::new(self.tabs[idx].request.method.as_str()).color(mc).strong().size(13.0))
                 .width(80.0)
@@ -1043,6 +1144,9 @@ impl RustmanApp {
                         }
                     }
                 });
+            ui.visuals_mut().widgets.inactive = prev_inactive;
+            ui.visuals_mut().widgets.hovered  = prev_hovered;
+            ui.visuals_mut().widgets.open     = prev_open;
 
             // URL + Send
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1063,7 +1167,7 @@ impl RustmanApp {
                 }
 
                 Frame::none()
-                    .fill(FILL)
+                    .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 10))
                     .corner_radius(SHAPE_MEDIUM)
                     .inner_margin(Margin::symmetric(10, 6))
                     .show(ui, |ui| {
@@ -1071,6 +1175,7 @@ impl RustmanApp {
                             egui::TextEdit::singleline(&mut self.tabs[idx].request.url)
                                 .hint_text("https://api.example.com/endpoint")
                                 .text_color(ON_SURF)
+                                .font(egui::FontId::monospace(12.0))
                                 .frame(false)
                                 .desired_width(f32::INFINITY),
                         );
@@ -1082,7 +1187,7 @@ impl RustmanApp {
 
         // Request sub-tabs
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.spacing_mut().item_spacing.x = 16.0;
             let tabs = [
                 (RequestTab::Params,  "Params"),
                 (RequestTab::Headers, "Headers"),
@@ -1231,6 +1336,7 @@ impl RustmanApp {
                         egui::ScrollArea::vertical().max_height(140.0).id_salt("body_scroll").show(ui, |ui| {
                             ui.add(
                                 egui::TextEdit::multiline(text)
+                                    .id(egui::Id::new("body_text_editor"))  // stable id prevents focus loss on each keypress
                                     .code_editor()
                                     .desired_rows(7)
                                     .text_color(TEXT_BRIGHT)
@@ -1263,7 +1369,7 @@ impl RustmanApp {
                                 ui.checkbox(&mut kv.enabled, "");
                                 ui.add(egui::TextEdit::singleline(&mut kv.key).hint_text("Key").desired_width(140.0));
                                 ui.add(egui::TextEdit::singleline(&mut kv.value).hint_text("Value").desired_width(170.0));
-                                if ui.small_button(RichText::new("✕").color(TEXT_DIM)).clicked() { to_delete = Some(i); }
+                                if ui.small_button(RichText::new("×").color(TEXT_DIM)).clicked() { to_delete = Some(i); }
                             });
                             ui.end_row();
                         }
@@ -1282,6 +1388,7 @@ impl RustmanApp {
     fn draw_auth_tab(&mut self, ui: &mut Ui, palette: &ThemePalette) {
         let idx = self.active_tab;
         ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
             for (variant, label) in [
                 (AuthKind::None,        "No Auth"),
                 (AuthKind::Bearer,      "Bearer"),
@@ -1289,7 +1396,7 @@ impl RustmanApp {
                 (AuthKind::ApiKeyHeader,"API Key"),
             ] {
                 let active = self.tabs[idx].auth_kind == variant;
-                if ui.selectable_label(active, RichText::new(label).color(if active { palette.accent } else { TEXT_DIM }).size(12.0)).clicked() {
+                if body_type_btn(ui, label, active).clicked() {
                     self.tabs[idx].auth_kind = variant;
                 }
             }
@@ -1360,7 +1467,7 @@ impl RustmanApp {
                 .inner_margin(Margin::symmetric(14, 10))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.colored_label(ERROR, "✕");
+                        ui.colored_label(ERROR, "x");
                         ui.add_space(6.0);
                         ui.colored_label(ERROR, err.as_str());
                     });
@@ -1459,34 +1566,8 @@ impl RustmanApp {
     fn draw_grpc_editor(&mut self, ui: &mut Ui, ctx: &egui::Context, palette: &ThemePalette) {
         let idx = self.active_tab;
 
-        // Request name
-        ui.add(
-            egui::TextEdit::singleline(&mut self.tabs[idx].request.name)
-                .hint_text("Request name")
-                .text_color(TEXT_BRIGHT)
-                .font(FontId::proportional(15.0))
-                .frame(false)
-                .desired_width(f32::INFINITY),
-        );
-        ui.add_space(4.0);
-
-        // Protocol switcher + host bar
+        // gRPC host bar
         ui.horizontal(|ui| {
-            if ui.add(
-                egui::Button::new(RichText::new("REST").size(11.0).color(TEXT_DIM))
-                    .fill(Color32::TRANSPARENT).stroke(Stroke::NONE)
-                    .corner_radius(SHAPE_FULL).min_size(Vec2::new(42.0, 24.0)),
-            ).clicked() {
-                self.tabs[idx].request.protocol = Protocol::Rest;
-            }
-            if ui.add(
-                egui::Button::new(RichText::new("gRPC").size(11.0).color(palette.on_accent_cont))
-                    .fill(palette.accent_cont).stroke(Stroke::NONE)
-                    .corner_radius(SHAPE_FULL).min_size(Vec2::new(42.0, 24.0)),
-            ).clicked() {}
-
-            ui.add_space(4.0);
-
             // Host field
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // Invoke button
@@ -1631,7 +1712,7 @@ impl RustmanApp {
 
         // Message / Metadata tabs
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.spacing_mut().item_spacing.x = 16.0;
             for (variant, label) in [(GrpcEditorTab::Message, "Message"), (GrpcEditorTab::Metadata, "Metadata")] {
                 let active = self.tabs[idx].grpc_tab == variant;
                 let r = ui.add(
@@ -1879,7 +1960,7 @@ impl RustmanApp {
                             ui.push_id(i, |ui| {
                                 ui.colored_label(Color32::from_rgb(179, 129, 255), format!("{{{{{k}}}}}"));
                                 if ui.text_edit_singleline(&mut v).changed() { updated = Some((k.clone(), v)); }
-                                if ui.small_button("✕").clicked() { to_del = Some(k.clone()); }
+                                if ui.small_button("×").clicked() { to_del = Some(k.clone()); }
                             });
                             ui.end_row();
                         }
@@ -1911,7 +1992,7 @@ impl RustmanApp {
                             }
                         });
                     ui.add(egui::TextEdit::singleline(&mut self.new_request_name).hint_text("Name").desired_width(100.0));
-                    if ui.add_enabled(self.save_to_collection.is_some(), egui::Button::new("Save").fill(BLUE_SEND)).clicked() {
+                    if ui.add_enabled(self.save_to_collection.is_some(), egui::Button::new("Save").fill(PRIMARY).corner_radius(SHAPE_FULL)).clicked() {
                         if let Some(ci) = self.save_to_collection {
                             let mut req = self.tabs[self.active_tab].request.clone();
                             if !self.new_request_name.is_empty() { req.name.clone_from(&self.new_request_name); }
@@ -2093,10 +2174,11 @@ impl eframe::App for RustmanApp {
 
         // ── Tab bar ──────────────────────────────────────────────────────────
         egui::TopBottomPanel::top("tabbar")
-            .exact_height(40.0)
-            .frame(Frame::none().fill(palette.tab_bar_bg).inner_margin(Margin::symmetric(0, 6)))
+            .exact_height(38.0)
+            .frame(Frame::none().fill(palette.tab_bar_bg).inner_margin(Margin { left: 0, right: 0, top: 4, bottom: 4 }))
             .show_separator_line(false)
             .show(ctx, |ui| {
+                ui.spacing_mut().item_spacing = Vec2::new(2.0, 0.0);
                 self.draw_tabbar(ui, &palette);
             });
 
@@ -2113,9 +2195,35 @@ impl eframe::App for RustmanApp {
         egui::SidePanel::left("list_panel")
             .default_width(230.0)
             .min_width(160.0)
-            .frame(Frame::none().fill(palette.panel_bg).inner_margin(Margin::symmetric(10, 10)))
-            .show_separator_line(false)
+            .frame(Frame::none().fill(palette.panel_bg).inner_margin(Margin { left: 12, right: 12, top: 12, bottom: 12 }))
+            .show_separator_line(true)
             .show(ctx, |ui| {
+                // Footer: env pill at bottom (like mockup)
+                egui::TopBottomPanel::bottom("sidebar_footer")
+                    .frame(Frame::none().inner_margin(Margin { left: 0, right: 0, top: 8, bottom: 0 }))
+                    .show_separator_line(false)
+                    .show_inside(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let (dot, _) = ui.allocate_exact_size(Vec2::splat(7.0), egui::Sense::hover());
+                            ui.painter().circle_filled(dot.center(), 3.0, Color32::from_rgb(48, 209, 88));
+                            ui.add_space(3.0);
+                            let env_names: Vec<String> = self.state.environments.iter().map(|e| e.name.clone()).collect();
+                            let env_label = env_names.get(self.state.active_env).cloned().unwrap_or_else(|| "No Environment".into());
+                            egui::ComboBox::from_id_salt("sidebar_env")
+                                .selected_text(RichText::new(&env_label).color(TEXT_MID).size(11.0))
+                                .width(120.0)
+                                .show_ui(ui, |ui| {
+                                    for (i, name) in env_names.iter().enumerate() {
+                                        ui.selectable_value(&mut self.state.active_env, i, name);
+                                    }
+                                    ui.separator();
+                                    if ui.selectable_label(false, "+ Edit environments").clicked() {
+                                        self.env_editor_open = true;
+                                    }
+                                });
+                        });
+                    });
+
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     match self.sidebar_section.clone() {
                         SidebarSection::Collections => self.draw_collection_tree(ui, &palette),
@@ -2306,6 +2414,28 @@ fn body_type_btn(ui: &mut Ui, label: &str, active: bool) -> egui::Response {
             .corner_radius(SHAPE_FULL)
             .min_size(Vec2::new(0.0, 26.0)),
     )
+}
+
+/// Draw an expand/collapse triangle (caret). Returns the allocated rect.
+fn draw_caret(ui: &mut Ui, expanded: bool, color: Color32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(12.0, 12.0), egui::Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let c = rect.center();
+        let pts: Vec<Pos2> = if expanded {
+            vec![
+                Pos2::new(c.x - 3.5, c.y - 1.5),
+                Pos2::new(c.x + 3.5, c.y - 1.5),
+                Pos2::new(c.x, c.y + 3.0),
+            ]
+        } else {
+            vec![
+                Pos2::new(c.x - 1.5, c.y - 3.5),
+                Pos2::new(c.x + 3.0, c.y),
+                Pos2::new(c.x - 1.5, c.y + 3.5),
+            ]
+        };
+        ui.painter().add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
+    }
 }
 
 fn stat_chip(ui: &mut Ui, text: impl Into<String>, fill: Color32) {
