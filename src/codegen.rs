@@ -393,7 +393,10 @@ pub fn export_collection_postman(col: &crate::model::Collection) -> String {
     use crate::model::{Auth, BodyKind};
     use serde_json::{json, Value};
 
-    let items: Vec<Value> = col.requests.iter().map(|req| {
+    let all_requests: Vec<_> = col.requests.iter().chain(
+        col.folders.iter().flat_map(|f| f.requests.iter())
+    ).collect();
+    let items: Vec<Value> = all_requests.iter().map(|req| {
         let mut request = json!({
             "method": req.method.as_str(),
             "url": {
@@ -550,12 +553,12 @@ pub fn import_collection_postman(json_str: &str) -> Result<crate::model::Collect
                     _ => BodyKind::None,
                 };
 
-                out.push(crate::model::RequestSpec { name, method, url, params, headers, auth, body });
+                out.push(crate::model::RequestSpec { name, method, url, params, headers, auth, body, ..Default::default() });
             }
         }
         out
     }
 
     let requests = parse_items(&v["item"]);
-    Ok(Collection { name, requests })
+    Ok(Collection { name, requests, ..Default::default() })
 }

@@ -1,5 +1,6 @@
 mod app;
 mod codegen;
+mod grpc;
 mod http;
 mod model;
 mod store;
