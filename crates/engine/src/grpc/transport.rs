@@ -12,6 +12,8 @@ use tonic::{Response, Status, Streaming};
 use crate::model::*;
 
 const MAX_MESSAGE: usize = 64 << 20;
+/// A server that is up answers well within this. Long calls have the timeout in the request settings.
+const CONNECT: std::time::Duration = std::time::Duration::from_secs(10);
 
 pub struct Client {
     grpc: tonic::client::Grpc<Channel>,
@@ -37,7 +39,12 @@ impl Client {
                 insecure(endpoint, config)?
             };
         }
-        let channel = endpoint.connect().await.map_err(|e| format!("Cannot connect to {uri}: {}", chain(&e)))?;
+        let connected = tokio::time::timeout(CONNECT, endpoint.connect()).await.map_err(|_| format!("{host} did not answer within {} seconds. Check the address, and that the server is running.", CONNECT.as_secs()))?;
+        let channel = connected.map_err(|e| match chain(&e) {
+            // The reply to the TLS greeting was not TLS.
+            why if why.contains("InvalidContentType") => format!("{host} does not use TLS. Turn TLS off and try again."),
+            why => format!("Cannot connect to {uri}: {why}"),
+        })?;
         let grpc = tonic::client::Grpc::new(channel)
             .max_decoding_message_size(MAX_MESSAGE)
             .accept_compressed(CompressionEncoding::Gzip);

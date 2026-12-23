@@ -94,7 +94,7 @@ cargo build --release -p yonder-cli
 target/release/yonder-cli mock openapi.yaml
 curl -H 'Prefer: code=404' http://127.0.0.1:4010/pets/7
 
-# gRPC from .proto files, over plaintext HTTP/2 (no server reflection: give the client the .proto)
+# gRPC from .proto files, over plaintext HTTP/2, with server reflection
 target/release/yonder-cli mock greeter.proto --port 50051
 ```
 

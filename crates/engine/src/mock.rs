@@ -96,6 +96,8 @@ struct Call {
 
 #[derive(Default)]
 pub struct Mock {
+    /// Answers server reflection.
+    pool: Option<DescriptorPool>,
     calls: Vec<Call>,
     docs: Vec<Value>,
     routes: Vec<Route>,
@@ -110,7 +112,9 @@ impl Mock {
         let mut mock = Mock::default();
         let (protos, files): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| f.to_ascii_lowercase().ends_with(".proto"));
         if !protos.is_empty() {
-            mock.proto(&schema::compile(protos).await?)?;
+            let pool = schema::compile(protos).await?;
+            mock.proto(&pool)?;
+            mock.pool = Some(pool);
         }
         for file in files {
             let content = tokio::fs::read_to_string(&file).await.map_err(|e| format!("Cannot read {file}: {e}"))?;
@@ -637,10 +641,13 @@ fn frame(method: &MethodDescriptor) -> Result<Bytes, String> {
     let sample = grpc_json::sample(&method.output(), false);
     let mut json = serde_json::Deserializer::from_str(&sample);
     let message = DynamicMessage::deserialize(method.output(), &mut json).map_err(fail)?.encode_to_vec();
+    Ok(framed(&message))
+}
+fn framed(message: &[u8]) -> Bytes {
     let mut out = vec![0];
     out.extend((message.len() as u32).to_be_bytes());
     out.extend(message);
-    Ok(out.into())
+    out.into()
 }
 
 type Body = BoxBody<Bytes, std::convert::Infallible>;
@@ -657,6 +664,33 @@ fn grpc_response(frames: Vec<Bytes>, code: u8) -> Response<Body> {
         response.headers_mut().extend(trailers);
         response
     };
+    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/grpc"));
+    response
+}
+
+/// Answers each question as it arrives: a client asks the next one only after reading the last answer.
+fn reflection(pool: DescriptorPool, body: Incoming) -> Response<Body> {
+    let (tx, rx) = tokio::sync::mpsc::channel(4);
+    tokio::spawn(async move {
+        let (mut body, mut waiting, mut code) = (Limited::new(body, MAX_BODY), Vec::new(), 0u16);
+        'read: while let Some(Ok(part)) = body.frame().await {
+            let Ok(data) = part.into_data() else { continue };
+            waiting.extend_from_slice(&data);
+            while let Some(size) = waiting.get(1..5).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize).filter(|n| waiting.len() - 5 >= *n) {
+                let message: Vec<u8> = waiting.drain(..5 + size).collect();
+                // Compressed messages were never offered.
+                let Some(answer) = Some(&message).filter(|m| m[0] == 0).and_then(|m| schema::answer(&pool, &m[5..]).ok()) else {
+                    code = 3;
+                    break 'read;
+                };
+                if tx.send(Ok(Frame::data(framed(&answer)))).await.is_err() {
+                    return;
+                }
+            }
+        }
+        let _ = tx.send(Ok(Frame::trailers(HeaderMap::from_iter([(HeaderName::from_static("grpc-status"), HeaderValue::from(code))])))).await;
+    });
+    let mut response = Response::new(StreamBody::new(tokio_stream::wrappers::ReceiverStream::new(rx)).boxed());
     response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/grpc"));
     response
 }
@@ -746,6 +780,9 @@ impl State {
     }
 
     async fn grpc(&self, head: hyper::http::request::Parts, body: Incoming) -> Response<Body> {
+        if let (Some(pool), "/grpc.reflection.v1.ServerReflection/ServerReflectionInfo" | "/grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo") = (&self.mock.pool, head.uri.path()) {
+            return reflection(pool.clone(), body);
+        }
         let call = self.mock.calls.iter().find(|c| c.path == head.uri.path());
         let body = Limited::new(body, MAX_BODY);
         // A bidirectional caller may wait for an answer before it stops sending.

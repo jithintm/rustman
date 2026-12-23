@@ -175,3 +175,21 @@ service S { rpc One(M) returns (M); rpc Many(M) returns (stream M); rpc Both(str
         assert_eq!((out.code, out.messages.len()), (0, count), "{method}: {}", out.message);
     }
 }
+
+#[tokio::test]
+async fn reflection_describes_the_mock() {
+    let proto = r#"syntax = "proto3"; package r.v1; import "google/protobuf/timestamp.proto";
+        message Ask { string name = 1; google.protobuf.Timestamp at = 2; } message Answer { Kind kind = 1; } enum Kind { NONE = 0; }
+        service One { rpc Get(Ask) returns (Answer); } service Two { rpc Watch(Ask) returns (stream Answer); }"#;
+    let (_server, url) = start("r.proto", proto).await;
+    let mut r = Request { protocol: Protocol::Grpc, url: url.clone(), ..Default::default() };
+    let services = engine::grpc::describe(&r, &Vars::default()).await.unwrap();
+    assert_eq!(services.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["r.v1.One", "r.v1.Two"]);
+    assert!(services[0].methods[0].sample.contains("name"));
+    r.grpc = Grpc { service: "r.v1.Two".into(), method: "Watch".into(), message: r#"{"at": "2026-01-01T00:00:00Z"}"#.into(), ..Default::default() };
+    let reply = call("a", &r, &Vars::default(), Default::default()).await.unwrap();
+    assert_eq!((reply.code, reply.messages.len()), (0, 3));
+    // Asking about the schema is not a call to the API.
+    let log = get(format!("{url}/__yonder/requests")).await.1;
+    assert_eq!(log.as_array().unwrap().len(), 1);
+}

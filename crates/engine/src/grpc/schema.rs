@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use prost::Message;
 use prost::bytes::Bytes;
-use prost_reflect::DescriptorPool;
+use prost_reflect::{DescriptorPool, FileDescriptor};
 use prost_types::FileDescriptorProto;
 use protox::file::{FileResolver, GoogleFileResolver};
 use tokio::sync::mpsc;
@@ -73,6 +73,8 @@ enum Query {
 }
 #[derive(Clone, PartialEq, Message)]
 struct Reply {
+    #[prost(message, optional, tag = "2")]
+    original: Option<Ask>,
     #[prost(oneof = "Answer", tags = "4, 6, 7")]
     answer: Option<Answer>,
 }
@@ -106,6 +108,34 @@ struct Failure {
     code: i32,
     #[prost(string, tag = "2")]
     message: String,
+}
+
+/// The mock server's side of reflection: one encoded question in, one encoded answer out.
+pub fn answer(pool: &DescriptorPool, question: &[u8]) -> Result<Vec<u8>, prost::DecodeError> {
+    let ask = Ask::decode(question)?;
+    let failure = |code, message: String| Answer::Error(Failure { code, message });
+    let answer = match &ask.query {
+        Some(Query::Services(_)) => Answer::Services(Services { service: pool.services().map(|s| Service { name: s.full_name().into() }).collect() }),
+        Some(Query::File(name)) => pool.get_file_by_name(name).map(with_imports).unwrap_or_else(|| failure(5, format!("File not found: {name}"))),
+        Some(Query::Symbol(name)) => file_of(pool, name).map(with_imports).unwrap_or_else(|| failure(5, format!("Symbol not found: {name}"))),
+        None => failure(12, "The mock server does not answer questions about extensions".into()),
+    };
+    Ok(Reply { original: Some(ask), answer: Some(answer) }.encode_to_vec())
+}
+fn file_of(pool: &DescriptorPool, name: &str) -> Option<FileDescriptor> {
+    let service = |n: &str| pool.get_service_by_name(n).map(|s| s.parent_file());
+    let method = || name.rsplit_once('.').and_then(|(s, m)| pool.get_service_by_name(s).filter(|s| s.methods().any(|x| x.name() == m))).map(|s| s.parent_file());
+    service(name).or_else(|| pool.get_message_by_name(name).map(|m| m.parent_file())).or_else(|| pool.get_enum_by_name(name).map(|e| e.parent_file())).or_else(method)
+}
+fn with_imports(file: FileDescriptor) -> Answer {
+    let (mut names, mut files, mut next) = (HashSet::new(), vec![], vec![file]);
+    while let Some(file) = next.pop() {
+        if names.insert(file.name().to_string()) {
+            next.extend(file.dependencies());
+            files.push(file.encode_to_vec());
+        }
+    }
+    Answer::Files(Files { file: files })
 }
 
 enum Failed {

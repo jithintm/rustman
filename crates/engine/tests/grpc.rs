@@ -518,7 +518,7 @@ async fn tls_is_never_downgraded() {
     let server = serve(BOTH, false).await;
     for url in ["https", "grpcs", "HTTPS"].map(|s| format!("{s}://{}", server.address)) {
         let error = send(&request(&url, "Unary", "{}")).await.unwrap_err();
-        assert!(error.starts_with("Cannot connect to https://"), "{error}");
+        assert_eq!(error, format!("{} does not use TLS. Turn TLS off and try again.", server.address));
     }
     let mut r = request(&format!("http://{}", server.address), "Unary", "{}");
     r.grpc.tls = true;
