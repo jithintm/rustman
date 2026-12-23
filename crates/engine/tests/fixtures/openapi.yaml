@@ -1,0 +1,51 @@
+openapi: 3.0.3
+info: {title: Pets}
+servers:
+  - url: https://{region}.pets.dev/v1/
+    variables: {region: {default: eu}}
+security: [{key: []}]
+tags: [{name: pets}]
+paths:
+  /pets/{petId}:
+    parameters:
+      - {name: petId, in: path, required: true, schema: {type: integer, example: 42}}
+    put:
+      tags: [pets]
+      summary: Update pet
+      parameters:
+        - $ref: '#/components/parameters/Dry'
+        - {name: X-Trace, in: header, required: true, example: t1}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Pet'}
+      responses:
+        200: {description: ok}
+    get:
+      security: []
+      responses: {200: {description: ok}}
+  /form:
+    post:
+      security: [{bearer: []}]
+      requestBody:
+        content:
+          multipart/form-data:
+            schema: {type: object, properties: {photo: {type: string, format: binary}, note: {type: string}}}
+      responses: {200: {description: ok}}
+components:
+  parameters:
+    Dry: {name: dry, in: query, schema: {type: boolean, default: true}}
+  securitySchemes:
+    key: {type: apiKey, in: header, name: X-Api-Key}
+    bearer: {type: http, scheme: bearer}
+  schemas:
+    Base: {type: object, properties: {id: {type: integer}, serverOnly: {type: string, readOnly: true}}}
+    Pet:
+      allOf:
+        - $ref: '#/components/schemas/Base'
+        - type: object
+          properties:
+            name: {type: string, example: Rex}
+            kind: {oneOf: [{type: string, enum: [dog, cat]}, {type: integer}]}
+            friends: {type: array, items: {$ref: '#/components/schemas/Pet'}}
+            parent: {$ref: '#/components/schemas/Pet'}

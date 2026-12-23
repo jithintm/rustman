@@ -1,0 +1,64 @@
+/* Tripled class so these beat Arc's .content and :root .content without depending on stylesheet order. */
+.content.content.content { display: flex; flex-direction: column; overflow: hidden; width: min(calc(100vw - 32px), var(--width)); max-height: calc(100dvh - 32px); }
+.content.content.tall { height: min(calc(100dvh - 32px), 620px); }
+.content.content.content > :first-child { flex: none; align-items: center; gap: 12px; padding: 12px 12px 12px 16px; }
+.content.content.content > :first-child h2 { font-size: 13px; }
+.content.content.content > :first-child p { margin-top: 2px; font-size: 12px; }
+.content.content.content > :first-child > button { margin-top: 0; }
+.content.content.content > :nth-child(2) { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; font-size: 13px; }
+
+/* Positioned, so hidden absolute children (screen reader text, Radix inputs) scroll here and cannot make the dialog itself scroll. */
+.scroll { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 16px; }
+.bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.footer { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.grow { flex: 1; min-width: 0; }
+.muted { margin: 0; color: var(--text-secondary); font-size: 12px; }
+.warn { margin: 0; color: var(--danger); font-size: 12px; overflow-wrap: anywhere; }
+.truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.empty { display: grid; flex: 1; place-content: center; justify-items: center; gap: 8px; padding: 24px; color: var(--text-secondary); text-align: center; }
+.empty p { margin: 0; max-width: 360px; }
+
+.input { width: 100%; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--foreground); font: inherit; }
+textarea.input { height: 120px; padding: 8px; resize: vertical; font: 12px/1.5 var(--font-mono); }
+.input:focus-visible, .row:focus-visible, .rowButton:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.number { width: 88px; }
+
+.list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.row { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px; border-radius: 6px; cursor: default; }
+.row:hover { background: var(--hover); }
+.row[aria-selected="true"], .row[data-selected="true"] { background: var(--selected); }
+.row svg { flex: none; }
+.rowButton { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: 30px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: left; }
+
+.split { display: flex; flex: 1; min-height: 0; }
+.side { display: flex; flex: none; flex-direction: column; width: 208px; min-height: 0; border-right: 1px solid var(--border); }
+.side .list { flex: 1; overflow: auto; padding: 8px; }
+.sideFooter { display: flex; flex: none; flex-wrap: wrap; gap: 4px; padding: 8px; border-top: 1px solid var(--border); }
+.main { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.activeMark { flex: none; color: var(--accent-strong); font-size: 11px; font-weight: 500; }
+:global([data-theme="dark"]) .activeMark { color: var(--accent); }
+
+.section { display: flex; flex-direction: column; gap: 10px; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+.section:last-child { margin: 0; padding: 0; border: 0; }
+.section h3 { margin: 0; font-size: 13px; font-weight: 500; }
+.field { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
+.shortcuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 24px; margin: 0; }
+.shortcuts div { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.shortcuts dt { color: var(--text-secondary); }
+.shortcuts dd { margin: 0; }
+
+.drop[data-over="true"] { outline: 2px dashed var(--accent); outline-offset: -8px; }
+.card { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.card header { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 500; }
+.card ul { margin: 0; padding-left: 16px; overflow-wrap: anywhere; }
+
+.editor { flex: 1; min-height: 0; background: var(--surface); }
+
+.method { display: flex; flex: none; }
+.result { flex: none; color: var(--text-secondary); font: 12px var(--font-mono); white-space: nowrap; }
+.pass { color: var(--tone-green); }
+.fail { color: var(--danger); }
+.details { margin: 0 0 4px 32px; padding: 6px 0; color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; list-style: none; }
+
+@media (max-width: 960px) { .side { width: 184px; } }
+.inline { display: inline-flex; align-items: center; gap: 10px; }

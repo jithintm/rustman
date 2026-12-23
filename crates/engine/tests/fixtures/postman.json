@@ -1,0 +1,19 @@
+{
+  "info": {"name": "Legacy", "schema": "https://schema.getpostman.com/json/collection/v2.0.0/collection.json"},
+  "auth": {"type": "bearer", "bearer": {"token": "{{t}}"}},
+  "variable": [{"key": "t", "value": "abc"}, {"id": "n", "value": 5}],
+  "event": [{"listen": "test", "script": {"exec": ["pm.test()"]}}],
+  "item": [
+    {"name": "Outer", "item": [{"name": "Inner", "auth": {"type": "noauth"}, "item": [
+      {"name": "string url", "request": {"method": "GET", "url": "https://h.dev/users/?x=1&flag#top", "header": "A: 1\nA: 2"}},
+      {"name": "path vars", "request": {"method": "PROPFIND", "url": {"raw": "https://h.dev/u/:id", "variable": [{"key": "id", "value": "7"}]},
+        "auth": {"type": "apikey", "apikey": [{"key": "key", "value": "k"}, {"key": "value", "value": "v"}, {"key": "in", "value": "query"}]}}},
+      {"name": "gql", "request": {"method": "POST", "url": {"protocol": "https", "host": ["h", "dev"], "path": ["g"]},
+        "body": {"mode": "graphql", "graphql": {"query": "{ a }", "variables": "{}"}}}},
+      {"name": "upload", "request": {"method": "POST", "url": "u", "body": {"mode": "formdata", "formdata": [
+        {"key": "f", "type": "file", "src": ["/a", "/b"]}, {"key": "t", "value": "x", "disabled": true}]}}},
+      {"name": "blob", "request": {"method": "POST", "url": "u", "auth": {"type": "digest"}, "body": {"mode": "file", "file": {"src": "/c"}}}}
+    ]}]},
+    {"name": "bare", "request": "https://h.dev/bare"}
+  ]
+}

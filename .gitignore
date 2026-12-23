@@ -1,4 +1,6 @@
-/target
-Cargo.lock
+target/
+node_modules/
+dist/
+src-tauri/gen/
 *.swp
 .DS_Store

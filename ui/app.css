@@ -1,0 +1,68 @@
+:root {
+  --font-body: -apple-system, "Inter Variable", sans-serif; --font-display: var(--font-body);
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --radius-control: .5rem; --radius-panel: .75rem; --radius-surface: .875rem;
+  --control-height-sm: 1.75rem; --control-height-md: 2rem; --control-height-lg: 2.25rem;
+  --hover: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --selected: color-mix(in oklab, var(--foreground) 10%, transparent);
+  /* Method and syntax colours. Always text on a surface, so they come from the text-safe tone set. */
+  --m-get: var(--tone-green); --m-post: var(--tone-amber); --m-put: var(--tone-sky); --m-patch: var(--tone-violet); --m-delete: var(--tone-rose); --m-other: var(--tone-teal);
+}
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+body { background: var(--grain, none), var(--chrome, none), var(--surface-muted); color: var(--foreground); font: 13px/1.45 var(--font-body); user-select: none; -webkit-user-select: none; -webkit-font-smoothing: antialiased; }
+input, textarea, .cm-editor, .selectable { user-select: text; -webkit-user-select: text; }
+::placeholder { color: var(--text-muted); opacity: 1; }
+.mono { font-family: var(--font-mono); font-size: 12px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.shell { display: flex; height: 100%; }
+.side { position: relative; flex: none; min-width: 0; height: 100%; }
+.side.floating { position: fixed; inset: 0 auto 0 0; z-index: 30; background: var(--grain, none), var(--chrome, none), var(--surface-muted); box-shadow: var(--shadow-floating); }
+/* The sidebar sits on the window colours, so it has its own set, checked against them. Values that mix others have to be mixed again here. */
+.side {
+  --foreground: var(--side-foreground); --text-secondary: var(--side-text-secondary); --text-muted: var(--side-text-muted);
+  --surface: var(--side-surface); --surface-muted: color-mix(in oklab, var(--side-foreground) 7%, transparent);
+  --border: color-mix(in oklab, var(--side-foreground) 14%, transparent); --border-strong: color-mix(in oklab, var(--side-foreground) 24%, transparent);
+  --hover: color-mix(in oklab, var(--side-foreground) 7%, transparent); --selected: color-mix(in oklab, var(--side-foreground) 12%, transparent);
+  --link-accent: var(--side-accent); --accent-strong: var(--side-accent); --danger: var(--side-danger);
+  --tone-green: var(--side-green); --tone-amber: var(--side-amber); --tone-sky: var(--side-sky);
+  --m-get: var(--side-green); --m-post: var(--side-amber); --m-put: var(--side-sky); --m-patch: var(--side-violet); --m-delete: var(--side-rose); --m-other: var(--side-teal);
+  color: var(--foreground);
+}
+.side-grip { position: absolute; top: 0; right: -3px; bottom: 0; z-index: 2; width: 6px; cursor: col-resize; touch-action: none; }
+.peek-edge { position: fixed; inset: 48px auto 0 0; z-index: 20; width: 6px; }
+/* Two classes, to outrank the position Arc gives its buttons. */
+.shell .expand { position: fixed; top: 8px; left: 86px; z-index: 5; }
+/* The work area is one raised sheet inside the window chrome, as in Ardia. */
+.sheet { display: flex; flex: 1; flex-direction: column; min-width: 0; margin: 8px 8px 8px 0; overflow: hidden; border: 1px solid color-mix(in oklab, var(--side-foreground, var(--foreground)) 10%, transparent); box-shadow: 0 1px 3px rgb(0 0 0 / .08); border-radius: 10px; background: var(--surface); }
+/* Without the sidebar the traffic lights sit on the sheet, so it fills the window: an inset corner would cut through them. */
+.no-side .sheet { margin: 0; border: 0; border-radius: 0; }
+.no-side .sheet > header > :first-child { padding-left: 106px; }
+.panes { display: flex; flex: 1; min-height: 0; }
+.panes.stacked { flex-direction: column; }
+.pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.pane-grip { position: relative; flex: none; width: 1px; background: var(--border); cursor: col-resize; touch-action: none; }
+.pane-grip::after { content: ""; position: absolute; inset: 0 -4px; z-index: 1; }
+.stacked > .pane-grip { width: auto; height: 1px; cursor: row-resize; }
+.stacked > .pane-grip::after { inset: -4px 0; }
+.pane-grip:hover, .pane-grip:focus-visible, .side-grip:hover, .side-grip:focus-visible { background: var(--accent); outline: none; }
+/* Tab strips clip, so their focus ring is drawn inside. */
+[role="tab"] { --focus-outline-offset: -2px; }
+.boot { display: grid; height: 100%; place-items: center; padding: 48px; }
+
+.code { height: 100%; min-height: 0; overflow: hidden; }
+.code .cm-editor { height: 100%; background: transparent; color: var(--foreground); font-size: 12px; }
+.code .cm-scroller { font-family: var(--font-mono); line-height: 1.6; }
+.code .cm-gutters { border: 0; background: transparent; color: var(--text-muted); }
+.code .cm-activeLine, .code .cm-activeLineGutter { background: transparent; }
+.code .cm-editor.cm-focused { outline: none; }
+.code .cm-editor.cm-focused .cm-activeLine { background: var(--hover); }
+.code .cm-cursor { border-left-color: var(--foreground); }
+.code .cm-editor .cm-selectionBackground, .code .cm-editor.cm-focused .cm-scroller .cm-selectionLayer .cm-selectionBackground { background: color-mix(in oklab, var(--accent) 28%, transparent); }
+.code .cm-panels { border-color: var(--border); background: var(--surface-muted); color: var(--foreground); }
+.code .cm-panels input, .code .cm-panels button { border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: inherit; font: 12px var(--font-body); }
+.code .cm-tooltip { border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); color: var(--foreground); box-shadow: var(--shadow-raised); }
+.code .cm-foldPlaceholder { border: 0; background: var(--selected); color: var(--text-secondary); }
+.var { border-radius: 3px; background: color-mix(in oklab, var(--accent) 14%, transparent); color: var(--link-accent); }
+:root .var.unknown { background: color-mix(in oklab, var(--danger) 14%, transparent); color: var(--danger); }

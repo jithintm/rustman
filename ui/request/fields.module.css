@@ -1,0 +1,24 @@
+/* Compact controls shared by the request side. */
+.input, .select, .textarea { min-width: 0; height: 28px; border: 1px solid var(--border-strong); border-radius: 6px; padding: 0 8px; background: var(--surface); color: var(--foreground); font: inherit; }
+.select { padding-right: 4px; cursor: pointer; }
+.textarea { width: 100%; height: auto; padding: 8px; line-height: 1.6; resize: none; }
+.input:focus, .textarea:focus { border-color: var(--accent); outline: none; }
+.input:disabled, .select:disabled { background: var(--surface-muted); color: var(--text-muted); cursor: default; }
+.select:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.mono { font-family: var(--font-mono); font-size: 12px; }
+.icon { display: inline-grid; flex: none; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; padding: 0; background: transparent; color: var(--text-muted); cursor: pointer; }
+.icon:hover { background: var(--hover); color: var(--foreground); }
+.icon[aria-pressed="true"] { background: var(--selected); color: var(--foreground); }
+.button { display: inline-flex; flex: 0 1 auto; align-items: center; justify-content: center; gap: 4px; max-width: 100%; min-height: 28px; border: 1px solid var(--border-strong); border-radius: 6px; padding: 0 10px; background: var(--surface); color: var(--foreground); font: inherit; font-size: 12px; cursor: pointer; }
+.button:hover:not(:disabled) { background: var(--hover); }
+.button:disabled { color: var(--text-muted); cursor: default; }
+.toolbar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; }
+.spacer { flex: 1; }
+.hint { margin: 0; color: var(--text-muted); font-size: 12px; }
+.error { margin: 0; color: var(--danger); font-size: 12px; overflow-wrap: anywhere; }
+.form { display: flex; flex-direction: column; gap: 12px; max-width: 460px; }
+.field { display: flex; flex-direction: column; gap: 4px; color: var(--text-secondary); font-size: 12px; }
+.field .input, .field .select { font-size: 13px; }
+.row { display: flex; align-items: center; gap: 4px; }
+.row > .input { flex: 1; }
+.check { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--control-on); }

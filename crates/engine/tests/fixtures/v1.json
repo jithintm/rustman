@@ -1,0 +1,35 @@
+{
+  "collections": [
+    {
+      "name": "Shop",
+      "expanded": false,
+      "color_idx": 3,
+      "requests": [
+        {"name": "none", "method": "Get", "url": "https://a.dev/x", "params": [{"key": "", "value": "", "enabled": true}, {"key": "q", "value": "1", "enabled": false}],
+         "headers": [{"key": "", "value": "", "enabled": true}, {"key": "X-A", "value": "1", "enabled": true}, {"key": "X-A", "value": "2", "enabled": true}], "auth": "None", "body": "None"},
+        {"name": "bearer json", "method": "Post", "url": "https://a.dev/j", "params": [], "headers": [], "auth": {"Bearer": "tok"}, "body": {"RawJson": "{\"a\":1}"}, "protocol": "Rest", "grpc": {"host": "", "service": "", "method": "", "message": "", "metadata": []}},
+        {"name": "basic text", "method": "Put", "url": "u", "params": [], "headers": [], "auth": {"Basic": {"username": "u", "password": "p"}}, "body": {"RawText": "hi"}},
+        {"name": "broken", "method": 7}
+      ],
+      "folders": [
+        {"name": "Admin", "expanded": true, "requests": [
+          {"name": "key form", "method": "Patch", "url": "u", "params": [], "headers": [], "auth": {"ApiKey": {"key": "k", "value": "v", "in_header": false}}, "body": {"FormUrlEncoded": [{"key": "f", "value": "1", "enabled": true}, {"key": "", "value": "", "enabled": true}]}},
+          {"name": "key header", "method": "Delete", "url": "u", "params": [], "headers": [], "auth": {"ApiKey": {"key": "X-Key", "value": "v", "in_header": true}}, "body": "None"},
+          {"name": "grpc", "method": "Get", "url": "", "params": [], "headers": [], "auth": "None", "body": "None", "protocol": "Grpc",
+           "grpc": {"host": "https://g.dev:443", "service": "pkg.S", "method": "M", "message": "{}", "metadata": [{"key": "m", "value": "1", "enabled": true}]}}
+        ]}
+      ]
+    },
+    {"name": "Empty", "requests": []}
+  ],
+  "history": [
+    {"request": {"name": "older", "method": "Head", "url": "u", "params": [], "headers": [], "auth": "None", "body": "None"}, "status": 200, "elapsed_ms": 12},
+    {"request": {"name": "newer", "method": "Options", "url": "u", "params": [], "headers": [], "auth": "None", "body": "None"}, "status": 500, "elapsed_ms": 34},
+    {"status": 1}
+  ],
+  "environments": [
+    {"name": "No Environment", "vars": {}},
+    {"name": "prod", "vars": {"z": "26", "a": "1"}}
+  ],
+  "active_env": 1
+}

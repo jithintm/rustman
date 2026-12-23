@@ -1,0 +1,5 @@
+{
+  "identifier": "default",
+  "windows": ["main"],
+  "permissions": ["core:default", "core:window:allow-close", "core:window:allow-destroy", "core:window:allow-start-dragging", "core:window:allow-set-theme", "core:webview:allow-set-webview-zoom", "dialog:allow-open", "dialog:allow-save", { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://github.com/jithintm/rustman/*" }] }]
+}

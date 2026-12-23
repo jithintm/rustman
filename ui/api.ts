@@ -1,0 +1,39 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import type { AppData, Collection, GrpcResponse, GrpcService, HttpResponse, ImportResult, Request, StreamEvent, UpdateInfo } from "@/types";
+import { mock } from "./mock";
+
+export type Vars = Record<string, string>;
+export const native = "__TAURI_INTERNALS__" in window;
+const call = <T,>(name: string, args: Record<string, unknown> = {}): Promise<T> => (native ? invoke<T>(name, args) : (mock(name, args) as Promise<T>));
+
+/** Every command rejects with a plain sentence that can be shown as is. */
+export const api = {
+  loadState: () => call<{ state: AppData; warning: string | null }>("load_state"),
+  saveState: (state: AppData) => call<void>("save_state", { state }),
+  httpSend: (id: string, request: Request, vars: Vars) => call<HttpResponse>("http_send", { id, request, vars }),
+  grpcDescribe: (request: Request, vars: Vars) => call<GrpcService[]>("grpc_describe", { request, vars }),
+  grpcCall: (id: string, request: Request, vars: Vars) => call<GrpcResponse>("grpc_call", { id, request, vars }),
+  wsRun: (id: string, request: Request, vars: Vars) => call<void>("ws_run", { id, request, vars }),
+  wsSend: (id: string, text: string) => call<void>("ws_send", { id, text }),
+  cancel: (id: string) => call<void>("cancel", { id }),
+  clearCookies: () => call<void>("clear_cookies"),
+  codegen: (request: Request, vars: Vars, lang: string) => call<string>("codegen", { request, vars, lang }),
+  importText: (text: string, name?: string) => call<ImportResult>("import_text", { text, name }),
+  importFile: (path: string) => call<ImportResult>("import_file", { path }),
+  exportCollection: (collection: Collection, path: string) => call<void>("export_collection", { collection, path }),
+  saveResponseBody: (id: string, path: string) => call<void>("save_response_body", { id, path }),
+  checkUpdate: () => call<UpdateInfo>("check_update"),
+  quit: () => call<void>("quit"),
+};
+export async function pickFiles(multiple = false, extensions?: string[]): Promise<string[]> {
+  if (!native) return ["/tmp/example.txt"];
+  const picked = await open({ multiple, filters: extensions && [{ name: "Files", extensions }] });
+  return picked === null ? [] : Array.isArray(picked) ? picked : [picked];
+}
+export const pickSavePath = async (defaultPath: string) => (native ? save({ defaultPath }) : defaultPath);
+export const openLink = (url: string) => (native ? openUrl(url) : Promise.resolve(void window.open(url)));
+export const onStream = (fn: (e: StreamEvent) => void) => { if (native) void listen<StreamEvent>("stream", (e) => fn(e.payload)); else window.addEventListener("mock-stream", (e) => fn((e as CustomEvent).detail)); };
+export const onMenu = (fn: (id: string) => void) => { if (native) void listen<string>("menu", (e) => fn(e.payload)); };

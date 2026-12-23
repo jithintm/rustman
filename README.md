@@ -1,57 +1,70 @@
 # Rustman
 
-A local-first API client built entirely in Rust — inspired by Postman and [Ardia](https://ardia.dev), with a clean dark navy UI and seamless macOS integration.
+A local-first API client for macOS. HTTP, gRPC and WebSocket in one quiet window, with no account, no cloud and no telemetry. The look is inspired by the Arc browser and [Ardia](https://ardia.dev).
 
-![Rustman screenshot](assets/preview.png)
+![Rustman with a filtered JSON response](assets/screenshot.png)
 
 ## Features
 
-- **HTTP requests** — GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS
-- **Auth** — Bearer token, Basic auth, API key (header or query param)
-- **Request body** — raw JSON, raw text, form-urlencoded, none
-- **Query params & headers** — key/value table with inline enable/disable
-- **Environments** — named variable sets, interpolated into URLs and headers with `{{variable}}`
-- **Collections** — group and save requests, with folder organisation
-- **History** — every sent request logged automatically
-- **Response viewer** — JSON syntax highlighting, status badge, timing, size
-- **Code generation** — export any request as `curl`, Python `requests`, or JavaScript `fetch`
-- **Tabs** — multiple open requests, vertical tab list in sidebar
-- **100% offline** — no account, no cloud sync, no telemetry. Data never leaves your machine.
+**Requests**
+- HTTP with JSON, text, XML, form, multipart, GraphQL and binary bodies
+- gRPC, unary and streaming, with schemas from server reflection or `.proto` files
+- WebSocket and server-sent events, shown as they arrive
+- Bearer, Basic, API key and OAuth 2.0 client credentials, inherited from the collection or folder
+- Cookies, redirects, timeouts and TLS checks, set per request
 
-## Design
+**Responses**
+- Filter JSON by ticking fields and adding conditions, or type a path such as `$.products[*].title`
+- Tests without scripting, and values saved from a response into a variable
+- Everything that was sent, headers included
 
-- Ardia-inspired layout: traffic lights and tabs live in the sidebar, zero title bar
-- Dark navy / near-black palette with vivid orange accent
-- Seamless macOS window (fullsize content view, no decorations strip)
-- Material Design 3 UX principles — pill buttons, tonal containers, type hierarchy
+**Workspace**
+- Collections with folders, a collection runner, and a searchable history
+- Environments with `{{variables}}` and masked secrets
+- Import from cURL, Postman, OpenAPI and `.env`. Export to Postman.
+- Code generation for cURL, Python, JavaScript, Go and Rust
+- A command palette (`⌘K`) and tabs in the sidebar
 
-## Built with
+**Themes**
+- 22 built in, from gradients such as Aurora and Sunset to Catppuccin, Tokyo Night and Rosé Pine, each in light and dark
+- A color wheel, sliders and pickers to make your own. Text always stays readable.
 
-- [egui](https://github.com/emilk/egui) / [eframe](https://github.com/emilk/egui/tree/master/crates/eframe) 0.31 — immediate-mode GUI
-- [reqwest](https://github.com/seanmonstar/reqwest) 0.13 — async HTTP (blocking feature, rustls)
-- [serde](https://serde.rs) / [serde_json](https://github.com/serde-rs/json) — serialisation
-- Rust edition 2024
+![The theme editor](assets/themes.png)
+
+## Your data
+
+Everything is stored in `~/Library/Application Support/rustman/state.json`, readable only by your user account. Data from version 0.1 is converted on first launch and the original is kept beside it.
+
+Secrets are masked in the app, but they are **not encrypted** in that file. Exports leave out variables marked secret and credentials typed into the Auth tab or sign-in headers. Check URLs and bodies yourself before sharing an export.
+
+The app only contacts the servers you send requests to, and GitHub to check for updates, which you can turn off in Settings.
 
 ## Building
+
+Needs macOS 13.3 or newer, [Rust](https://rustup.rs) and Node 24.
 
 ```bash
 git clone https://github.com/jithintm/rustman
 cd rustman
-cargo run
+make run      # development, with its own data folder
+make build    # target/release/bundle/macos/Rustman.app
+make install  # builds, then copies it to /Applications
+make test     # interface and engine tests
 ```
 
-Requires Rust 1.80+. No external system dependencies.
+| Folder | What it holds |
+|---|---|
+| `crates/engine` | Requests, imports, code generation and storage, in plain Rust |
+| `src-tauri` | The [Tauri](https://tauri.app) shell: window, menu and commands |
+| `ui` | The React interface, built with [uiarc](https://uiarc.dev) components |
 
 ## Roadmap
 
-- [ ] Filesystem-backed collections (`.bru`-style plain files, git-friendly)
-- [ ] Postman collection import
-- [ ] `.env` file support
-- [ ] Folder-level batch run
-- [ ] WebSocket support
+- [ ] Collections as plain files that work well with Git
+- [ ] Scripts before and after a request
 - [ ] Mock server
-- [ ] OpenAPI import → auto-generate collection
+- [ ] OAuth 2.0 for gRPC
 
 ## License
 
-MIT
+MIT. The uiarc components keep their own MIT license in `ui/components/arc/LICENSE`.

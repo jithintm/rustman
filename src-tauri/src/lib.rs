@@ -1,0 +1,209 @@
+//! Tauri commands. Thin by design: the work happens in the engine crate.
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}},
+};
+
+use engine::{Sink, convert, grpc, http::Http, model::*, store, ws};
+use tauri::{AppHandle, Emitter, Manager, State as Shared, menu::*};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+#[derive(Default)]
+struct Core {
+    http: Http,
+    running: Mutex<HashMap<String, CancellationToken>>,
+    sockets: Mutex<HashMap<String, mpsc::UnboundedSender<String>>>,
+    saving: Mutex<()>,
+    closing: AtomicBool,
+}
+impl Core {
+    fn start(&self, id: &str) -> CancellationToken {
+        let token = CancellationToken::new();
+        if let Some(old) = self.running.lock().unwrap().insert(id.into(), token.clone()) {
+            old.cancel();
+        }
+        token
+    }
+    fn finish(&self, id: &str) {
+        self.running.lock().unwrap().remove(id);
+    }
+}
+
+/// RUSTMAN_DATA_DIR points tests and development runs away from real data.
+fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    if let Some(dir) = std::env::var_os("RUSTMAN_DATA_DIR") {
+        return Ok(dir.into());
+    }
+    Ok(app.path().data_dir().map_err(|e| e.to_string())?.join("rustman"))
+}
+fn sink(app: AppHandle) -> Sink {
+    Arc::new(move |event| {
+        let _ = app.emit("stream", event);
+    })
+}
+
+#[tauri::command]
+fn load_state(app: AppHandle) -> Result<LoadResult, String> {
+    store::load(&data_dir(&app)?)
+}
+#[tauri::command(async)]
+fn save_state(app: AppHandle, core: Shared<'_, Core>, state: State) -> Result<(), String> {
+    let _one_at_a_time = core.saving.lock().unwrap();
+    store::save(&data_dir(&app)?, &state)?;
+    // The next close may wait for a save again.
+    core.closing.store(false, Ordering::Relaxed);
+    Ok(())
+}
+#[tauri::command]
+async fn http_send(app: AppHandle, core: Shared<'_, Core>, id: String, request: Request, vars: Vars) -> Result<HttpResponse, String> {
+    let token = core.start(&id);
+    let result = core.http.send(&id, &request, &vars, token, sink(app)).await;
+    core.finish(&id);
+    result
+}
+#[tauri::command]
+async fn save_response_body(core: Shared<'_, Core>, id: String, path: PathBuf) -> Result<(), String> {
+    core.http.save_body(&id, &path).await
+}
+#[tauri::command]
+fn cancel(core: Shared<'_, Core>, id: String) {
+    if let Some(token) = core.running.lock().unwrap().get(&id) {
+        token.cancel();
+    }
+}
+#[tauri::command]
+fn clear_cookies(core: Shared<'_, Core>) {
+    core.http.clear_cookies();
+}
+#[tauri::command]
+async fn grpc_describe(request: Request, vars: Vars) -> Result<Vec<GrpcService>, String> {
+    grpc::describe(&request, &vars).await
+}
+#[tauri::command]
+async fn grpc_call(core: Shared<'_, Core>, id: String, request: Request, vars: Vars) -> Result<GrpcResponse, String> {
+    let token = core.start(&id);
+    let result = grpc::call(&id, &request, &vars, token).await;
+    core.finish(&id);
+    result
+}
+/// Resolves when the connection ends; progress arrives as "stream" events.
+#[tauri::command]
+async fn ws_run(app: AppHandle, core: Shared<'_, Core>, id: String, request: Request, vars: Vars) -> Result<(), String> {
+    let token = core.start(&id);
+    let (tx, rx) = mpsc::unbounded_channel();
+    core.sockets.lock().unwrap().insert(id.clone(), tx);
+    let result = ws::run(&core.http, &id, &request, &vars, rx, token, sink(app)).await;
+    core.sockets.lock().unwrap().remove(&id);
+    core.finish(&id);
+    result
+}
+#[tauri::command]
+fn ws_send(core: Shared<'_, Core>, id: String, text: String) -> Result<(), String> {
+    let sockets = core.sockets.lock().unwrap();
+    sockets.get(&id).and_then(|tx| tx.send(text).ok()).ok_or("The connection is closed.".into())
+}
+#[tauri::command(async)]
+fn codegen(request: Request, vars: Vars, lang: String) -> Result<String, String> {
+    convert::codegen(&request, &vars, &lang)
+}
+#[tauri::command(async)]
+fn import_text(text: String, name: Option<String>) -> Result<ImportResult, String> {
+    convert::import(&text, name.as_deref())
+}
+#[tauri::command(async)]
+fn import_file(path: PathBuf) -> Result<ImportResult, String> {
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    convert::import(&text, path.file_name().and_then(|n| n.to_str()))
+}
+#[tauri::command(async)]
+fn export_collection(collection: Collection, path: PathBuf) -> Result<(), String> {
+    std::fs::write(&path, convert::export_postman(&collection)).map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn check_update(app: AppHandle, core: Shared<'_, Core>) -> Result<UpdateInfo, String> {
+    core.http.latest_release(&app.package_info().version.to_string()).await
+}
+/// The UI calls this after it has saved, in answer to the "quit" event.
+#[tauri::command]
+fn quit(app: AppHandle) {
+    app.exit(0);
+}
+
+fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let item = |id: &str, text: &str, key: &str| MenuItem::with_id(app, id, text, true, Some(key));
+    Menu::with_items(app, &[
+        &Submenu::with_items(app, "Rustman", true, &[
+            &PredefinedMenuItem::about(app, None, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &item("settings", "Settings…", "Cmd+,")?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::hide(app, None)?,
+            &PredefinedMenuItem::hide_others(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &item("quit", "Quit Rustman", "Cmd+Q")?,
+        ])?,
+        &Submenu::with_items(app, "File", true, &[
+            &item("new-tab", "New Request", "Cmd+T")?,
+            &item("close-tab", "Close Tab", "Cmd+W")?,
+            &item("reopen-tab", "Reopen Closed Tab", "Cmd+Shift+T")?,
+            &PredefinedMenuItem::separator(app)?,
+            &item("save", "Save", "Cmd+S")?,
+            &item("import", "Import…", "Cmd+O")?,
+        ])?,
+        &Submenu::with_items(app, "Edit", true, &[
+            &PredefinedMenuItem::undo(app, None)?,
+            &PredefinedMenuItem::redo(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, None)?,
+            &PredefinedMenuItem::copy(app, None)?,
+            &PredefinedMenuItem::paste(app, None)?,
+            &PredefinedMenuItem::select_all(app, None)?,
+        ])?,
+        &Submenu::with_items(app, "View", true, &[
+            &item("palette", "Command Palette", "Cmd+K")?,
+            &MenuItem::with_id(app, "themes", "Themes…", true, None::<&str>)?,
+            &item("sidebar", "Toggle Sidebar", "Cmd+\\")?,
+            &item("layout", "Toggle Response Layout", "Cmd+Shift+L")?,
+            &PredefinedMenuItem::separator(app)?,
+            &item("next-tab", "Next Tab", "Ctrl+Tab")?,
+            &item("prev-tab", "Previous Tab", "Ctrl+Shift+Tab")?,
+            &PredefinedMenuItem::fullscreen(app, None)?,
+        ])?,
+        &Submenu::with_items(app, "Request", true, &[
+            &item("send", "Send", "Cmd+Enter")?,
+            &item("cancel", "Cancel", "Cmd+.")?,
+            &item("focus-url", "Edit URL", "Cmd+L")?,
+            &item("environments", "Environments…", "Cmd+E")?,
+            &item("code", "Generate Code…", "Cmd+Shift+C")?,
+        ])?,
+    ])
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .manage(Core::default())
+        .menu(menu)
+        .on_menu_event(|app, event| {
+            let _ = app.emit("menu", event.id().as_ref());
+        })
+        .on_window_event(|window, event| {
+            // The UI saves first and then quits. A second try always closes, in case it cannot answer.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && !window.state::<Core>().closing.swap(true, Ordering::Relaxed)
+            {
+                api.prevent_close();
+                let _ = window.emit("menu", "quit");
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            load_state, save_state, http_send, save_response_body, cancel, clear_cookies, grpc_describe, grpc_call,
+            ws_run, ws_send, codegen, import_text, import_file, export_collection, check_update, quit
+        ])
+        .run(tauri::generate_context!())
+        .expect("could not start Rustman");
+}

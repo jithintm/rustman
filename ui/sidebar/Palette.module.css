@@ -1,0 +1,6 @@
+.overlay { position: fixed; inset: 0; z-index: 60; background: color-mix(in oklab, var(--foreground) 18%, transparent); }
+:root[data-theme="dark"] .overlay { background: color-mix(in oklab, var(--background) 60%, transparent); }
+.palette { position: fixed; top: min(12vh, 96px); left: 50%; z-index: 61; width: min(600px, calc(100vw - 32px)); transform: translateX(-50%); outline: none; }
+.palette [role="listbox"] { max-height: min(400px, 60vh); }
+.palette [role="option"] { content-visibility: auto; contain-intrinsic-size: auto 26px; }
+.palette [role="option"] > span:first-child { width: 34px; }

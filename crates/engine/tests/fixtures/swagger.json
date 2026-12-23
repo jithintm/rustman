@@ -1,0 +1,6 @@
+{"swagger": "2.0", "info": {"title": "Old"}, "host": "old.dev", "basePath": "/api", "schemes": ["http"],
+ "securityDefinitions": {"b": {"type": "basic"}}, "security": [{"b": []}],
+ "paths": {
+  "/a": {"post": {"parameters": [{"in": "body", "name": "body", "schema": {"$ref": "#/definitions/A"}}, {"in": "query", "name": "q", "type": "string", "required": true}]}},
+  "/f": {"post": {"consumes": ["application/x-www-form-urlencoded"], "parameters": [{"in": "formData", "name": "x", "type": "string", "required": true, "default": "1"}]}}},
+ "definitions": {"A": {"type": "object", "properties": {"self": {"$ref": "#/definitions/A"}, "n": {"type": "integer"}, "s": {"type": "string"}}}}}

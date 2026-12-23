@@ -1,0 +1,63 @@
+import { useState } from "react";
+import { Button } from "@/components/arc/button/button";
+import { Kbd } from "@/components/arc/kbd/kbd";
+import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
+import { Switch } from "@/components/arc/switch/switch";
+import { api, openLink } from "@/api";
+import { patchSettings, setDialog, useStore } from "@/store";
+import { findLook } from "@/theme/theme";
+import type { Settings, UpdateInfo } from "@/types";
+import s from "./dialogs.module.css";
+import { Shell } from "./Shell";
+
+/** Mirrors the menu in src-tauri/src/lib.rs, plus the tab number keys. */
+const SHORTCUTS: [string, string][] = [
+  ["Send", "mod+enter"], ["Cancel", "mod+."], ["New request", "mod+t"], ["Close tab", "mod+w"], ["Reopen closed tab", "mod+shift+t"], ["Save", "mod+s"], ["Import", "mod+o"], ["Edit URL", "mod+l"],
+  ["Command palette", "mod+k"], ["Toggle sidebar", "mod+\\"], ["Toggle response layout", "mod+shift+l"], ["Next tab", "ctrl+tab"], ["Previous tab", "ctrl+shift+tab"], ["Go to tab 1 to 9", "mod+1"],
+  ["Environments", "mod+e"], ["Generate code", "mod+shift+c"], ["Settings", "mod+,"], ["Quit", "mod+q"],
+];
+
+export function SettingsDialog() {
+  const settings = useStore((st) => st.settings);
+  const [update, setUpdate] = useState<UpdateInfo | string | null>(null), [checking, setChecking] = useState(false);
+  const [cookies, setCookies] = useState("");
+  const check = async () => {
+    setChecking(true);
+    try { setUpdate(await api.checkUpdate()); } catch (e) { setUpdate(String(e)); }
+    setChecking(false);
+  };
+  return (
+    <Shell title="Settings" width={560} tall>
+      <div className={s.scroll}>
+        <section className={s.section} aria-label="Appearance">
+          <h3>Appearance</h3>
+          <div className={s.field}><span>Theme</span><span className={s.inline}><span className={s.muted}>{findLook(settings.look, settings.looks).name}</span><Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "themes" })}>Change theme</Button></span></div>
+          <div className={s.field}><span>Response layout</span><SegmentedControl label="Response layout" value={settings.layout} onValueChange={(layout) => patchSettings({ layout: layout as Settings["layout"] })} options={[{ value: "side", label: "Side by side" }, { value: "stacked", label: "Stacked" }]} /></div>
+          <div className={s.field}><span>Wrap long lines</span><Switch aria-label="Wrap long lines" checked={settings.wrap} onCheckedChange={(wrap) => patchSettings({ wrap })} /></div>
+        </section>
+        <section className={s.section} aria-label="Updates">
+          <h3>Updates</h3>
+          <div className={s.field}><span>Check for updates automatically</span><Switch aria-label="Check for updates automatically" checked={settings.checkUpdates} onCheckedChange={(checkUpdates) => patchSettings({ checkUpdates })} /></div>
+          <div className={s.field}>
+            <p className={`${s.grow} ${typeof update === "string" ? s.warn : s.muted}`} role="status">
+              {update === null ? "" : typeof update === "string" ? `Could not check for updates. ${update}` : update.newer ? `Version ${update.latest} is available. You have ${update.current}.` : `You have the latest version, ${update.current}.`}
+            </p>
+            {typeof update === "object" && update?.newer && <Button size="sm" onClick={() => void openLink(update.url)}>View release</Button>}
+            <Button size="sm" variant="secondary" loading={checking} onClick={() => void check()}>Check now</Button>
+          </div>
+        </section>
+        <section className={s.section} aria-label="Data">
+          <h3>Data</h3>
+          <div className={s.field}>
+            <p className={`${s.grow} ${s.muted}`} role="status">{cookies || "Cookies saved from responses are sent with later requests."}</p>
+            <Button size="sm" variant="secondary" onClick={() => void api.clearCookies().then(() => setCookies("Cookies cleared."), (e) => setCookies(`Could not clear cookies. ${e}`))}>Clear cookies</Button>
+          </div>
+        </section>
+        <section className={s.section} aria-label="Keyboard shortcuts">
+          <h3>Keyboard shortcuts</h3>
+          <dl className={s.shortcuts}>{SHORTCUTS.map(([name, keys]) => <div key={name}><dt>{name}</dt><dd><Kbd keys={keys} size="sm" platform="mac" /></dd></div>)}</dl>
+        </section>
+      </div>
+    </Shell>
+  );
+}

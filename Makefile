@@ -1,24 +1,20 @@
-APP     = Rustman.app
-BINARY  = target/release/rustman
-VERSION = $(shell grep '^version' Cargo.toml | head -1 | cut -d'"' -f2)
+.PHONY: run build test install clean
 
-.PHONY: run build bundle clean
+run: node_modules
+	RUSTMAN_DATA_DIR=$(CURDIR)/target/dev-data npx tauri dev
 
-run:
-	cargo run
+build: node_modules
+	npx tauri build
 
-build:
-	cargo build --release
+test: node_modules
+	npm test
 
-bundle: build
-	rm -rf $(APP)
-	mkdir -p $(APP)/Contents/MacOS
-	mkdir -p $(APP)/Contents/Resources
-	cp $(BINARY) $(APP)/Contents/MacOS/rustman
-	chmod +x $(APP)/Contents/MacOS/rustman
-	@sed 's/__VERSION__/$(VERSION)/g' Info.plist.template > $(APP)/Contents/Info.plist
-	@echo "Built $(APP)  (double-click to run)"
+install: build
+	ditto target/release/bundle/macos/Rustman.app /Applications/Rustman.app
 
 clean:
 	cargo clean
-	rm -rf $(APP)
+	rm -rf dist node_modules
+
+node_modules: package-lock.json
+	npm ci && touch node_modules
