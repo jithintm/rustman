@@ -60,9 +60,9 @@ export function TableView({ table }: { table: Table }) {
     return spare > 0 && free.length ? { ...out, columns: out.columns.map((c) => (free.includes(c) ? { ...c, width: c.width + (c === wide ? extra : 0) + Math.floor((spare - extra) / free.length) } : c)) } : out;
   }, [all, late, view, room]);
   const box = useRef<HTMLDivElement>(null), [top, setTop] = useState(0), [height, setHeight] = useState(800);
-  const [find, setFind] = useState(""), [sheaf, setSheaf] = useState(false);
+  const [find, setFind] = useState(""), [sheetApp, setSheetApp] = useState<string | null>(null);
   const [from1, setAnchor] = useState<Spot | null>(null), [to1, setEnd] = useState<Spot | null>(null), picking = useRef(false);
-  useEffect(() => { api.hasSheaf().then(setSheaf, () => {}); }, []);
+  useEffect(() => { api.sheetApp().then(setSheetApp, () => {}); }, []);
 
   useEffect(() => {
     const el = box.current;
@@ -122,7 +122,7 @@ export function TableView({ table }: { table: Table }) {
       if (!path) return;
       const cut = await api.saveTable(path, kind === "csv" ? { csv: write(shown, "csv") } : { sheet: workbook(table.name, shown) });
       const open = () => void api.openSaved(path).catch((e) => notify("Could not open the file", String(e)));
-      notify(`Saved ${shown.rows.length} ${shown.rows.length === 1 ? "row" : "rows"}`, cut ? `${path}. ${cut} very long ${cut === 1 ? "cell was" : "cells were"} shortened to fit Excel.` : path, undefined, { label: sheaf ? "Open in Sheaf" : "Open", run: open });
+      notify(`Saved ${shown.rows.length} ${shown.rows.length === 1 ? "row" : "rows"}`, cut ? `${path}. ${cut} very long ${cut === 1 ? "cell was" : "cells were"} shortened to fit Excel.` : path, undefined, { label: sheetApp ? `Open in ${sheetApp}` : "Open", run: open });
     } catch (e) { notify("Could not save the table", String(e)); }
   };
   const resize = (e: PointerEvent<HTMLElement>, id: string, was: number) => {

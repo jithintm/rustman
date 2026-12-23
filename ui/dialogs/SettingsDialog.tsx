@@ -4,7 +4,9 @@ import { Kbd } from "@/components/arc/kbd/kbd";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Switch } from "@/components/arc/switch/switch";
 import { api, openLink } from "@/api";
-import { installUpdate, patchSettings, restart, setDialog, useStore } from "@/store";
+import dawn from "@/icons/yonder-dawn.svg";
+import night from "@/icons/yonder-night.svg";
+import { installUpdate, notify, patchSettings, restart, setDialog, useStore } from "@/store";
 import { findLook } from "@/theme/theme";
 import type { Settings, UpdateInfo } from "@/types";
 import s from "./dialogs.module.css";
@@ -16,6 +18,8 @@ const SHORTCUTS: [string, string][] = [
   ["Command palette", "mod+k"], ["Toggle sidebar", "mod+\\"], ["Toggle response layout", "mod+shift+l"], ["Next tab", "ctrl+tab"], ["Previous tab", "ctrl+shift+tab"], ["Go to tab 1 to 9", "mod+1"],
   ["Environments", "mod+e"], ["Generate code", "mod+shift+c"], ["Settings", "mod+,"], ["Quit", "mod+q"],
 ];
+
+const ICONS = [{ id: "night", name: "Night", image: night }, { id: "dawn", name: "Dawn", image: dawn }] as const;
 
 export function SettingsDialog() {
   const settings = useStore((st) => st.settings);
@@ -33,13 +37,16 @@ export function SettingsDialog() {
         <section className={s.section} aria-label="Appearance">
           <h3>Appearance</h3>
           <div className={s.field}><span>Theme</span><span className={s.inline}><span className={s.muted}>{findLook(settings.look, settings.looks).name}</span><Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "themes" })}>Change theme</Button></span></div>
+          <div className={s.field}><span>App icon</span><span className={s.icons} role="radiogroup" aria-label="App icon">
+            {ICONS.map((i) => <button key={i.id} type="button" role="radio" aria-checked={settings.icon === i.id} onClick={() => { patchSettings({ icon: i.id }); void api.setIcon(i.id).catch((e) => notify("The icon was not changed", String(e))); }}><img src={i.image} alt="" />{i.name}</button>)}
+          </span></div>
           <div className={s.field}><span>Response layout</span><SegmentedControl label="Response layout" value={settings.layout} onValueChange={(layout) => patchSettings({ layout: layout as Settings["layout"] })} options={[{ value: "side", label: "Side by side" }, { value: "stacked", label: "Stacked" }]} /></div>
           <div className={s.field}><span>Give more room to the side I am using</span><Switch aria-label="Give more room to the side I am using" checked={settings.follow} onCheckedChange={(follow) => patchSettings({ follow })} /></div>
           <div className={s.field}><span>Wrap long lines</span><Switch aria-label="Wrap long lines" checked={settings.wrap} onCheckedChange={(wrap) => patchSettings({ wrap })} /></div>
         </section>
         <section className={s.section} aria-label="Updates">
           <h3>Updates</h3>
-          <div className={s.field}><span>Install updates automatically<br /><span className={s.muted}>They install while you work and start the next time Rustman opens.</span></span><Switch aria-label="Install updates automatically" checked={settings.checkUpdates} onCheckedChange={(checkUpdates) => patchSettings({ checkUpdates })} /></div>
+          <div className={s.field}><span>Install updates automatically<br /><span className={s.muted}>They install while you work and start the next time Yonder opens.</span></span><Switch aria-label="Install updates automatically" checked={settings.checkUpdates} onCheckedChange={(checkUpdates) => patchSettings({ checkUpdates })} /></div>
           <div className={s.field}>
             <p className={`${s.grow} ${typeof update === "string" ? s.warn : s.muted}`} role="status">
               {pending ? (pending.ready ? `${pending.version ? `Version ${pending.version}` : "A new version"} is installed. Restart to use it.` : `Installing version ${pending.version}. You can keep working.`) : update === null ? "" : typeof update === "string" ? update : update.newer ? `Version ${update.latest} is available. You have ${update.current}.` : `You have the latest version, ${update.current}.`}

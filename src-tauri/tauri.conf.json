@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Rustman",
-  "version": "0.2.1",
+  "productName": "Yonder",
+  "version": "0.2.2",
   "identifier": "com.jithintm.rustman",
   "build": {
     "beforeDevCommand": "npm run dev:web",
@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "label": "main", "title": "Rustman", "width": 1280, "height": 820, "minWidth": 860, "minHeight": 520, "titleBarStyle": "Overlay", "hiddenTitle": true, "trafficLightPosition": { "x": 16, "y": 24 }, "dragDropEnabled": false, "zoomHotkeysEnabled": true }
+      { "label": "main", "title": "Yonder", "width": 1280, "height": 820, "minWidth": 860, "minHeight": 520, "titleBarStyle": "Overlay", "hiddenTitle": true, "trafficLightPosition": { "x": 16, "y": 24 }, "dragDropEnabled": false, "zoomHotkeysEnabled": true }
     ],
     "security": {
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; frame-src 'self' data: blob:; connect-src ipc: http://ipc.localhost",
@@ -21,13 +21,14 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZCNjg4QzFFNDZDQ0ZGODUKUldTRi84eEdIb3hvKytIMDdLSmI3Y01RY3Bvb3hKcC9kTXRkVjRPcWp1M0xtQms5WEVjdzFXQjkK",
-      "endpoints": ["https://github.com/jithintm/rustman/releases/latest/download/latest.json"]
+      "endpoints": ["https://github.com/jithintm/yonder/releases/latest/download/latest.json"]
     }
   },
   "bundle": {
     "active": true,
     "targets": ["app"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns"],
+    "linux": { "deb": { "conflicts": ["rustman"], "replaces": ["rustman"] } },
     "macOS": { "minimumSystemVersion": "13.3", "signingIdentity": "-" }
   }
 }

@@ -61,7 +61,7 @@ export async function quit() {
 export async function restart(sure = false) {
   const busy = Object.values(get().runs).filter((r) => ["sending", "streaming"].includes(r.status)).length;
   if (busy && !sure) return set({ dialog: { kind: "confirm", title: "Restart now?", message: `${busy === 1 ? "A request or connection is" : `${busy} requests or connections are`} still open and will be stopped.`, action: "Restart", onConfirm: () => void restart(true) } });
-  if (await flush()) notify("Rustman did not restart", "Your last changes could not be saved.", undefined, { label: "Restart anyway", run: () => void api.restart() });
+  if (await flush()) notify("Yonder did not restart", "Your last changes could not be saved.", undefined, { label: "Restart anyway", run: () => void api.restart() });
   else await api.restart();
 }
 function ready(version: string) {
@@ -101,13 +101,14 @@ export async function load() {
     written = get();
   } catch (e) {
     // Leave `loaded` false so nothing can overwrite a file that could not be read.
-    notify("Rustman could not open your data", String(e));
+    notify("Yonder could not open your data", String(e));
     return;
   }
   useStore.subscribe((now, before) => {
     if (PERSISTED.some((k) => now[k] !== before[k]) && timer === undefined) timer = setTimeout(() => void flush(), 300);
   });
   onStream(onEvent);
+  void api.setIcon(get().settings.icon).catch(() => {});
 }
 
 // ---------- small helpers ----------

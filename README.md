@@ -1,8 +1,10 @@
-# Rustman
+<img src="ui/icons/yonder-night.svg" width="96" alt="" />
 
-A local-first API client for macOS. HTTP, gRPC and WebSocket in one quiet window, with no account, no cloud and no telemetry. The look is inspired by the Arc browser and [Ardia](https://ardia.dev).
+# Yonder
 
-![Rustman with a request and its response side by side](assets/screenshot.png)
+A local-first API client for macOS. HTTP, gRPC and WebSocket in one quiet window, with no account, no cloud and no telemetry. The look is inspired by the Arc browser and [Ardia](https://ardia.dev). It was called Rustman until version 0.2.1.
+
+![Yonder with a request and its response side by side](assets/screenshot.png)
 
 ## Features
 
@@ -34,6 +36,7 @@ A local-first API client for macOS. HTTP, gRPC and WebSocket in one quiet window
 **Themes**
 - 22 built in, from gradients such as Aurora and Sunset to Catppuccin, Tokyo Night and Rosé Pine, each in light and dark
 - A color wheel, sliders and pickers to make your own. Text always stays readable.
+- Two app icons, Night and Dawn
 
 ![The theme editor](assets/themes.png)
 
@@ -47,9 +50,9 @@ The app only contacts the servers you send requests to, and GitHub to check for 
 
 ## Installing
 
-Download `Rustman-macos-universal.zip` from the [latest release](https://github.com/jithintm/rustman/releases/latest), unzip it and move Rustman to Applications. It needs macOS 13.3 or newer. The app is not notarized by Apple, so the first time macOS blocks it: open System Settings, then Privacy & Security, and choose Open Anyway.
+Download `Yonder-macos-universal.zip` from the [latest release](https://github.com/jithintm/yonder/releases/latest), unzip it and move Yonder to Applications. It needs macOS 13.3 or newer. The app is not notarized by Apple, so the first time macOS blocks it: open System Settings, then Privacy & Security, and choose Open Anyway.
 
-Rustman looks for a new release when it starts and every six hours. It downloads it, checks its signature and installs it while you work, then shows **Update ready** in the sidebar. **Restart** brings your tabs back in the new version. You can turn this off in Settings.
+Yonder looks for a new release when it starts and every six hours. It downloads it, checks its signature and installs it while you work, then shows **Update ready** in the sidebar. **Restart** brings your tabs back in the new version. You can turn this off in Settings.
 
 The Linux package is built automatically and is untested. It does not update itself.
 
@@ -58,10 +61,10 @@ The Linux package is built automatically and is untested. It does not update its
 Needs macOS 13.3 or newer, [Rust](https://rustup.rs) and Node 24.
 
 ```bash
-git clone https://github.com/jithintm/rustman
-cd rustman
+git clone https://github.com/jithintm/yonder
+cd yonder
 make run      # development, with its own data folder
-make build    # target/release/bundle/macos/Rustman.app
+make build    # target/release/bundle/macos/Yonder.app
 make install  # builds, then puts it in Applications. An open copy keeps running
 make test     # interface and engine tests
 ```
@@ -69,7 +72,7 @@ make test     # interface and engine tests
 | Folder | What it holds |
 |---|---|
 | `crates/engine` | Requests, imports, code generation and storage, in plain Rust |
-| `crates/cli` | The mock server, `rustman-cli` |
+| `crates/cli` | The mock server, `yonder-cli` |
 | `src-tauri` | The [Tauri](https://tauri.app) shell: window, menu and commands |
 | `ui` | The React interface, built with [uiarc](https://uiarc.dev) components |
 
@@ -79,22 +82,22 @@ Raise the version in `src-tauri/tauri.conf.json`, `package.json` and the three `
 
 ## Mock server
 
-`rustman-cli` serves an API from its description: OpenAPI 3, Swagger 2, Postman or Rustman collections, and `.proto` files.
+`yonder-cli` serves an API from its description: OpenAPI 3, Swagger 2, Postman or Yonder collections, and `.proto` files.
 
-For macOS, download `rustman-cli-macos-universal.zip` from the latest release, or build it:
+For macOS, download `yonder-cli-macos-universal.zip` from the latest release, or build it:
 
 ```sh
-cargo build --release -p rustman-cli
+cargo build --release -p yonder-cli
 
 # HTTP from OpenAPI, on http://127.0.0.1:4010
-target/release/rustman-cli mock openapi.yaml
+target/release/yonder-cli mock openapi.yaml
 curl -H 'Prefer: code=404' http://127.0.0.1:4010/pets/7
 
 # gRPC from .proto files, over plaintext HTTP/2 (no server reflection: give the client the .proto)
-target/release/rustman-cli mock greeter.proto --port 50051
+target/release/yonder-cli mock greeter.proto --port 50051
 ```
 
-With AI agents, use `--port 0 --json` for one JSON object per line, and read what was sent from `GET /__rustman/requests`.
+With AI agents, use `--port 0 --json` for one JSON object per line, and read what was sent from `GET /__yonder/requests`.
 
 ## Roadmap
 

@@ -32,7 +32,7 @@
   :root .root[data-full-width] .button { flex: 1 0 44px; min-width: max-content; }
 }
 
-/* Rustman: matches the tabs. */
+/* Yonder: matches the tabs. */
 :root .root { border-color: transparent; border-radius: 10px; }
 :root .button[aria-pressed="true"] { color: var(--foreground); }
 :root .selection { border: 0; background: var(--lift); box-shadow: 0 1px 2px rgb(0 0 0 / .1); }

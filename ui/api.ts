@@ -27,11 +27,12 @@ export const api = {
   saveResponseBody: (id: string, path: string) => call<void>("save_response_body", { id, path }),
   checkUpdate: () => call<UpdateInfo>("check_update"),
   saveTable: (path: string, data: { sheet?: object; csv?: string }) => call<number>("save_table", { path, sheet: data.sheet ?? null, csv: data.csv ?? null }),
-  hasSheaf: () => call<boolean>("has_sheaf"),
+  /** The name of the spreadsheet app of ours that is installed. */ sheetApp: () => call<string | null>("sheet_app"),
   openSaved: (path: string) => call<void>("open_saved", { path }),
   installUpdate: () => call<void>("install_update"),
   replaced: () => call<string | null>("replaced"),
   restart: () => call<void>("restart"),
+  setIcon: (icon: string) => call<void>("set_icon", { icon }),
   quit: () => call<void>("quit"),
 };
 export async function pickFiles(multiple = false, extensions?: string[]): Promise<string[]> {

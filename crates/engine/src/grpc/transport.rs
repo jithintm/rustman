@@ -23,7 +23,7 @@ impl Client {
         let metadata = metadata(req, vars)?;
         let (uri, tls, host) = target(req, vars)?;
         let mut endpoint = Endpoint::from_shared(uri.clone())
-            .and_then(|e| e.user_agent("rustman"))
+            .and_then(|e| e.user_agent("yonder"))
             .map_err(|e| format!("Invalid address {uri}: {}", chain(&e)))?;
         if tls {
             let mut config = ClientTlsConfig::new();

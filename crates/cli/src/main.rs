@@ -5,11 +5,11 @@ use std::sync::Arc;
 use engine::mock::{Mock, Options, serve};
 use serde_json::json;
 
-const HELP: &str = "Mock server for OpenAPI, Swagger, Postman, Rustman and .proto files.
+const HELP: &str = "Mock server for OpenAPI, Swagger, Postman, Yonder and .proto files.
 
 Usage:
-  rustman-cli mock <file>... [--port 4010] [--host 127.0.0.1] [--delay MS] [--json]
-  rustman-cli routes <file>... [--json]
+  yonder-cli mock <file>... [--port 4010] [--host 127.0.0.1] [--delay MS] [--json]
+  yonder-cli routes <file>... [--json]
 
 Options:
   --port   Port to listen on; 0 picks a free one
@@ -18,12 +18,12 @@ Options:
   --json   One JSON object per line: first the address and routes, then each request
 
 Examples:
-  rustman-cli mock openapi.yaml
-  rustman-cli mock collection.json --port 0 --json
-  rustman-cli routes openapi.yaml --json
-  rustman-cli mock greeter.proto --port 50051    (gRPC over plaintext HTTP/2)
+  yonder-cli mock openapi.yaml
+  yonder-cli mock collection.json --port 0 --json
+  yonder-cli routes openapi.yaml --json
+  yonder-cli mock greeter.proto --port 50051    (gRPC over plaintext HTTP/2)
   curl -H 'Prefer: code=404' http://127.0.0.1:4010/pets/7
-  curl http://127.0.0.1:4010/__rustman/requests";
+  curl http://127.0.0.1:4010/__yonder/requests";
 
 /// A closed pipe must not end the server.
 fn say(line: impl std::fmt::Display) {
@@ -38,7 +38,7 @@ async fn run(args: Vec<String>) -> Result<(), String> {
     let mut args = args.into_iter();
     let command = args.next().unwrap_or_default();
     if command != "mock" && command != "routes" {
-        return Err(format!("Unknown command '{command}'. Try rustman-cli --help."));
+        return Err(format!("Unknown command '{command}'. Try yonder-cli --help."));
     }
     let mut options = Options { port: 4010, ..Options::default() };
     let (mut files, mut as_json) = (vec![], false);
@@ -49,7 +49,7 @@ async fn run(args: Vec<String>) -> Result<(), String> {
             "--port" if command == "mock" => options.port = value()?.parse().map_err(|_| "The port must be a number from 0 to 65535.")?,
             "--host" if command == "mock" => options.host = value()?,
             "--delay" if command == "mock" => options.delay_ms = value()?.parse().map_err(|_| "The delay must be a number of milliseconds.")?,
-            a if a.starts_with('-') => return Err(format!("Unknown option '{a}'. Try rustman-cli --help.")),
+            a if a.starts_with('-') => return Err(format!("Unknown option '{a}'. Try yonder-cli --help.")),
             _ => files.push(arg),
         }
     }

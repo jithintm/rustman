@@ -1,4 +1,7 @@
 //! Tauri commands. Thin by design: the work happens in the engine crate.
+#[cfg(target_os = "macos")]
+mod bundle;
+
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -171,21 +174,32 @@ fn save_table(core: Shared<'_, Core>, path: PathBuf, sheet: Option<engine::sheet
     core.saved.lock().unwrap().push(path);
     Ok(cut)
 }
-fn sheaf() -> Option<PathBuf> {
-    let app = PathBuf::from("/Applications/Sheaf.app");
-    app.exists().then_some(app)
+/// Trellis was called Sheaf before.
+fn trellis() -> Option<PathBuf> {
+    ["/Applications/Trellis.app", "/Applications/Sheaf.app"].map(PathBuf::from).into_iter().find(|app| app.exists())
 }
 #[tauri::command]
-fn has_sheaf() -> bool {
-    sheaf().is_some()
+fn sheet_app() -> Option<String> {
+    trellis()?.file_stem()?.to_str().map(String::from)
 }
-/// Opens in Sheaf when it is installed, or else in the usual app for the file.
+/// Opens in Trellis when it is installed, or else in the usual app for the file.
 #[tauri::command]
 fn open_saved(app: AppHandle, core: Shared<'_, Core>, path: PathBuf) -> Result<(), String> {
     if !core.saved.lock().unwrap().contains(&path) {
-        return Err("Only a file saved from Rustman can be opened.".into());
+        return Err("Only a file saved from Yonder can be opened.".into());
     }
-    app.opener().open_path(path.to_string_lossy(), sheaf().map(|p| p.to_string_lossy().into_owned())).map_err(|e| e.to_string())
+    app.opener().open_path(path.to_string_lossy(), trellis().map(|p| p.to_string_lossy().into_owned())).map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn set_icon(app: AppHandle, core: Shared<'_, Core>, icon: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let file = core.installed.bundle().map(PathBuf::from);
+        app.run_on_main_thread(move || bundle::set_icon(icon == "dawn", file)).map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, core, icon);
+    Ok(())
 }
 /// The UI calls this after it has saved, in answer to the "quit" event.
 #[tauri::command]
@@ -196,7 +210,7 @@ fn quit(app: AppHandle) {
 fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let item = |id: &str, text: &str, key: &str| MenuItem::with_id(app, id, text, true, Some(key));
     Menu::with_items(app, &[
-        &Submenu::with_items(app, "Rustman", true, &[
+        &Submenu::with_items(app, "Yonder", true, &[
             &PredefinedMenuItem::about(app, None, None)?,
             &PredefinedMenuItem::separator(app)?,
             &item("settings", "Settings…", "Cmd+,")?,
@@ -204,7 +218,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &PredefinedMenuItem::hide(app, None)?,
             &PredefinedMenuItem::hide_others(app, None)?,
             &PredefinedMenuItem::separator(app)?,
-            &item("quit", "Quit Rustman", "Cmd+Q")?,
+            &item("quit", "Quit Yonder", "Cmd+Q")?,
         ])?,
         &Submenu::with_items(app, "File", true, &[
             &item("new-tab", "New Request", "Cmd+T")?,
@@ -244,6 +258,8 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    bundle::take_new_name();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -265,8 +281,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_state, save_state, http_send, save_response_body, cancel, clear_cookies, grpc_describe, grpc_call,
-            ws_run, ws_send, codegen, import_text, import_file, export_collection, check_update, install_update, replaced, restart, save_table, has_sheaf, open_saved, quit
+            ws_run, ws_send, codegen, import_text, import_file, export_collection, check_update, install_update, replaced, restart, save_table, sheet_app, open_saved, set_icon, quit
         ])
         .run(tauri::generate_context!())
-        .expect("could not start Rustman");
+        .expect("could not start Yonder");
 }

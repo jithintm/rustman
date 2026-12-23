@@ -40,7 +40,7 @@ export interface UpdateInfo { current: string; latest: string; newer: boolean; u
 export interface Settings {
   theme: "system" | "light" | "dark"; /** Id of the theme in use: a built-in one or one of `looks`. */ look: string; looks: Look[]; layout: "stacked" | "side"; sidebarOpen: boolean; sidebarWidth: number;
   /** Share of the main area given to the request pane, 0.2 to 0.8. */
-  split: number; /** Give the pane in use more room. Dragging the divider turns this off. */ follow: boolean; wrap: boolean; checkUpdates: boolean; collapsed: Record<string, boolean>;
+  split: number; /** Give the pane in use more room. Dragging the divider turns this off. */ follow: boolean; wrap: boolean; checkUpdates: boolean; icon: "night" | "dawn"; collapsed: Record<string, boolean>;
 }
 export type RequestTab = "params" | "headers" | "body" | "auth" | "tests" | "settings" | "notes";
 export type ResponseTab = "body" | "headers" | "tests" | "changes" | "sent" | "events";

@@ -1,4 +1,4 @@
-//! Everything Rustman does that is not UI. No Tauri here, so tests are quick.
+//! Everything Yonder does that is not UI. No Tauri here, so tests are quick.
 pub mod model;
 
 pub mod convert;

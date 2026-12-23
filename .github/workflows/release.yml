@@ -36,14 +36,14 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
       - run: |
           mkdir out
-          for t in aarch64 x86_64; do cargo build --release -p rustman-cli --target $t-apple-darwin; done
-          lipo -create -output rustman-cli target/{aarch64,x86_64}-apple-darwin/release/rustman-cli
-          ditto -c -k rustman-cli out/rustman-cli-macos-universal.zip
+          for t in aarch64 x86_64; do cargo build --release -p yonder-cli --target $t-apple-darwin; done
+          lipo -create -output yonder-cli target/{aarch64,x86_64}-apple-darwin/release/yonder-cli
+          ditto -c -k yonder-cli out/yonder-cli-macos-universal.zip
           cd target/universal-apple-darwin/release/bundle/macos
-          ditto -c -k --keepParent Rustman.app "$GITHUB_WORKSPACE/out/Rustman-macos-universal.zip"
-          cp Rustman.app.tar.gz "$GITHUB_WORKSPACE/out/"
+          ditto -c -k --keepParent Yonder.app "$GITHUB_WORKSPACE/out/Yonder-macos-universal.zip"
+          cp Yonder.app.tar.gz "$GITHUB_WORKSPACE/out/"
           cd "$GITHUB_WORKSPACE"
-          node scripts/latest.mjs "$GITHUB_REF_NAME" target/universal-apple-darwin/release/bundle/macos/Rustman.app.tar.gz.sig
+          node scripts/latest.mjs "$GITHUB_REF_NAME" target/universal-apple-darwin/release/bundle/macos/Yonder.app.tar.gz.sig
           mv latest.json out/
       - uses: actions/upload-artifact@v4
         with:
@@ -63,11 +63,11 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
       - run: npm ci
       - run: npx tauri build --bundles deb
-      - run: cp target/release/bundle/deb/*.deb rustman-linux-x86_64.deb
+      - run: cp target/release/bundle/deb/*.deb yonder-linux-x86_64.deb
       - uses: actions/upload-artifact@v4
         with:
           name: linux
-          path: rustman-linux-x86_64.deb
+          path: yonder-linux-x86_64.deb
 
   # One step, so nobody is offered a release whose files are still missing. A Linux failure does not hold back macOS.
   publish:
@@ -81,6 +81,6 @@ jobs:
         with:
           path: files
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Rustman ${GITHUB_REF_NAME#v}" --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Yonder ${GITHUB_REF_NAME#v}" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

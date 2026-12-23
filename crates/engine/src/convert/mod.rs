@@ -52,7 +52,7 @@ pub fn import(text: &str, file_name: Option<&str>) -> Result<ImportResult, Strin
 }
 
 fn rustman(v: Value) -> Result<ImportResult, String> {
-    let mut state: State = serde_json::from_value(v).map_err(|e| format!("Invalid Rustman file: {e}"))?;
+    let mut state: State = serde_json::from_value(v).map_err(|e| format!("Invalid Yonder file: {e}"))?;
     // The same file may already be loaded, and everything is addressed by id.
     for c in &mut state.collections {
         c.id = new_id();

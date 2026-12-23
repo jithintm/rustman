@@ -131,7 +131,7 @@ async fn receive(out: &mut GrpcResponse, method: &MethodDescriptor, mut stream: 
         match stream.message().await {
             Ok(Some(bytes)) => {
                 if method.is_server_streaming() && size > MAX_REPLY_BYTES {
-                    fail(out, &Status::resource_exhausted("Rustman stopped reading after 64 MB of replies"));
+                    fail(out, &Status::resource_exhausted("Yonder stopped reading after 64 MB of replies"));
                     return Ok(());
                 }
                 size += bytes.len().max(64);

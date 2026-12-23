@@ -675,13 +675,13 @@ impl State {
 
     fn control(&self, method: &Method, path: &str) -> Reply {
         match (method.as_str(), path) {
-            ("GET", "/__rustman/routes") => reply(200, &json!(self.mock.routes())),
-            ("GET", "/__rustman/requests") => reply(200, &json!(*self.entries())),
-            ("DELETE", "/__rustman/requests") => {
+            ("GET", "/__yonder/routes") => reply(200, &json!(self.mock.routes())),
+            ("GET", "/__yonder/requests") => reply(200, &json!(*self.entries())),
+            ("DELETE", "/__yonder/requests") => {
                 self.entries().clear();
                 empty(204)
             }
-            _ => failure(404, "Use GET /__rustman/routes, or GET or DELETE /__rustman/requests."),
+            _ => failure(404, "Use GET /__yonder/routes, or GET or DELETE /__yonder/requests."),
         }
     }
 
@@ -777,7 +777,7 @@ impl State {
             return self.grpc(head, body).await;
         }
         let path = head.uri.path();
-        let control = path == "/__rustman" || path.starts_with("/__rustman/");
+        let control = path == "/__yonder" || path.starts_with("/__yonder/");
         let (reply, body) = match Limited::new(body, MAX_BODY).collect().await {
             Err(_) => (failure(413, "The request body is over 10 MB or could not be read."), Bytes::new()),
             Ok(body) => {

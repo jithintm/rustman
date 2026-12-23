@@ -69,7 +69,7 @@
   :root .labelSlot { transition: none; }
 }
 
-/* Rustman: a soft fill instead of an outline, and rounder small buttons. */
+/* Yonder: a soft fill instead of an outline, and rounder small buttons. */
 :root .secondary, :root .secondary:disabled { border-color: transparent; background: var(--soft); }
 :root .sm { --button-size: 32px; border-radius: 9px; }
 @media (hover: hover) and (pointer: fine) {

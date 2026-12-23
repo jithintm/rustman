@@ -46,7 +46,7 @@ fn read(bytes: &[u8]) -> Result<(State, Option<Vec<String>>), String> {
             let (state, skipped) = migrate(&value);
             Ok((state, Some(skipped)))
         }
-        None => Err("is not a Rustman data file".into()),
+        None => Err("is not a Yonder data file".into()),
     }
 }
 
@@ -117,14 +117,14 @@ fn set_aside(dir: &Path, why: &str) -> Result<LoadResult, String> {
     let moved = format!("Your data file {why}. It was moved to {}", to.display());
     let backup = dir.join(BACKUP);
     let Ok(bytes) = fs::read(&backup) else {
-        return Ok(LoadResult { state: State::default(), warning: Some(format!("{moved} and Rustman started empty.")) });
+        return Ok(LoadResult { state: State::default(), warning: Some(format!("{moved} and Yonder started empty.")) });
     };
     // Saving replaces the backup, so it is kept under its own name, readable or not.
     let kept = free_name(dir, &format!("state.kept-{secs}"), Some(&bytes));
     write_atomic(&kept, &bytes).map_err(|e| format!("{moved}, and the backup could not be copied ({e})."))?;
     Ok(match read(&bytes) {
         Ok((state, _)) => LoadResult { state, warning: Some(format!("{moved}. The previous save was restored, so your last change may be missing.")) },
-        Err(_) => LoadResult { state: State::default(), warning: Some(format!("{moved} and Rustman started empty. The backup could not be read either; it is at {}.", kept.display())) },
+        Err(_) => LoadResult { state: State::default(), warning: Some(format!("{moved} and Yonder started empty. The backup could not be read either; it is at {}.", kept.display())) },
     })
 }
 

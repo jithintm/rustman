@@ -67,3 +67,9 @@ textarea.input { height: 120px; padding: 10px 12px; resize: vertical; font: 12px
 .section .field + .field { border-top: 1px solid var(--line); }
 /* Dialogs sit on a lighter surface, so their cards are mixed from it. */
 .content { --card: color-mix(in oklab, var(--foreground) 3%, var(--surface-raised)); }
+
+.icons { display: flex; gap: 8px; }
+.icons button { display: grid; justify-items: center; gap: 2px; width: 84px; padding: 6px 0 8px; border: 0; border-radius: 12px; background: none; color: var(--text-secondary); font: inherit; font-size: 12px; }
+.icons button:hover { background: var(--soft); }
+.icons button[aria-checked="true"] { background: var(--soft); box-shadow: inset 0 0 0 2px var(--accent); color: var(--foreground); }
+.icons img { width: 60px; height: 60px; }

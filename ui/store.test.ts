@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppData, HttpResponse, Request, StreamEvent } from "@/types";
 
 let stream: (e: StreamEvent) => void = () => {};
-const api = vi.hoisted(() => ({ loadState: vi.fn(), saveState: vi.fn(), httpSend: vi.fn(), grpcCall: vi.fn(), wsRun: vi.fn(), cancel: vi.fn(async () => {}), quit: vi.fn() }));
+const api = vi.hoisted(() => ({ loadState: vi.fn(), saveState: vi.fn(), httpSend: vi.fn(), grpcCall: vi.fn(), wsRun: vi.fn(), cancel: vi.fn(async () => {}), quit: vi.fn(), setIcon: vi.fn() }));
 vi.mock("./api", () => ({ api, onStream: (fn: typeof stream) => { stream = fn; } }));
 
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -16,7 +16,7 @@ const open = (over: Partial<Request>) => { s.openTab(make.request(over)); return
 
 beforeEach(async () => {
   vi.resetModules(); vi.resetAllMocks();
-  api.saveState.mockResolvedValue(undefined); api.cancel.mockResolvedValue(undefined);
+  api.saveState.mockResolvedValue(undefined); api.setIcon.mockResolvedValue(undefined); api.cancel.mockResolvedValue(undefined);
   make = await import("./lib/make"); s = await import("./store");
   const item = (name: string) => ({ ...make.request({ name, url: `https://${name}` }), kind: "request" as const });
   const state: AppData = {

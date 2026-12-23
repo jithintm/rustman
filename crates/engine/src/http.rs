@@ -25,7 +25,7 @@ const PRETTY_LIMIT: usize = 40 << 20;
 const KEEP_BYTES: usize = 200 << 20;
 const KEEP_COUNT: usize = 30;
 const MAX_REDIRECTS: usize = 10;
-const USER_AGENT: &str = concat!("Rustman/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("Yonder/", env!("CARGO_PKG_VERSION"));
 /// The only request headers that follow a redirect to another origin.
 const SAFE_ELSEWHERE: [&str; 14] = [
     "accept", "accept-encoding", "accept-language", "cache-control", "content-encoding", "content-language", "content-type",
@@ -817,11 +817,11 @@ impl Http {
 
     pub async fn latest_release(&self, current: &str) -> Result<UpdateInfo, String> {
         install_tls_provider();
-        let url = "https://api.github.com/repos/jithintm/rustman/releases/latest";
+        let url = "https://api.github.com/repos/jithintm/yonder/releases/latest";
         let failed = |e: reqwest::Error| format!("Could not check for updates ({}).", causes(&e.without_url()));
         let response = Client::builder()
             .timeout(Duration::from_secs(15))
-            .user_agent("rustman-update-check")
+            .user_agent("yonder-update-check")
             .build()
             .map_err(failed)?
             .get(url)

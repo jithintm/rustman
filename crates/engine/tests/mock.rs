@@ -106,13 +106,13 @@ async fn openapi() {
     assert_eq!(post("/v1/pets?dry=1", &" ".repeat(11 * 1024 * 1024)).await, 413);
     assert_eq!(post("/v1/pets?dry=1", &format!("{{}}{}", " ".repeat(70 * 1024))).await, 201);
 
-    let routes = get(format!("{url}/__rustman/routes")).await.1;
+    let routes = get(format!("{url}/__yonder/routes")).await.1;
     assert_eq!(routes.as_array().unwrap().len(), 4);
-    let log = get(format!("{url}/__rustman/requests")).await.1;
+    let log = get(format!("{url}/__yonder/requests")).await.1;
     let last = log.as_array().unwrap().last().unwrap();
     assert_eq!((last["body"].as_str().unwrap().len(), &last["truncated"]), (64 * 1024, &json!(true)));
-    assert_eq!(send(Method::DELETE, format!("{url}/__rustman/requests")).await.status(), 204);
-    assert_eq!(get(format!("{url}/__rustman/requests")).await.1, json!([]));
+    assert_eq!(send(Method::DELETE, format!("{url}/__yonder/requests")).await.status(), 204);
+    assert_eq!(get(format!("{url}/__yonder/requests")).await.1, json!([]));
 }
 
 #[tokio::test]

@@ -39,7 +39,7 @@
   :root .listShell .scrollButton { width: 44px; }
 }
 
-/* Rustman: no outline around the track, and the chosen tab is a soft raised pill. */
+/* Yonder: no outline around the track, and the chosen tab is a soft raised pill. */
 :root .listShell { border: 0; border-radius: 10px; }
 :root .list { padding: 3px; }
 :root .trigger { border-radius: 8px; }
