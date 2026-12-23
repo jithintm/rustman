@@ -41,7 +41,7 @@ function Preview({ source, onRemove }: { source: Source; onRemove?: () => void }
   );
 }
 
-export function ImportDialog() {
+export function ImportDialog({ dropped }: { dropped?: File[] }) {
   const [text, setText] = useState(""), [pasted, setPasted] = useState<Source | null>(null), [files, setFiles] = useState<Source[]>([]), [over, setOver] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
 
@@ -61,11 +61,14 @@ export function ImportDialog() {
   }, []);
 
   const add = async (items: Promise<Source>[]) => { const next = await Promise.all(items); setFiles((f) => [...f, ...next]); };
+  const take = (list: File[]) => void add(list.map((f) => read(f.name, async () => api.importText(await f.text(), f.name))));
+  const taken = useRef(false);
+  useEffect(() => { if (dropped?.length && !taken.current) { taken.current = true; take(dropped); } }, []);
   const choose = async () => void add((await pickFiles(true, ["json", "yaml", "yml", "env", "txt"])).map((p) => read(fileName(p), () => api.importFile(p))));
   const drop = (e: DragEvent) => {
     e.preventDefault(); setOver(false);
-    const dropped = [...e.dataTransfer.files];
-    if (dropped.length) void add(dropped.map((f) => read(f.name, async () => api.importText(await f.text(), f.name))));
+    const list = [...e.dataTransfer.files];
+    if (list.length) take(list);
     else setText(e.dataTransfer.getData("text"));
   };
 

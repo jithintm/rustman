@@ -68,3 +68,11 @@
 @media (prefers-reduced-motion: reduce) {
   :root .labelSlot { transition: none; }
 }
+
+/* Rustman: a soft fill instead of an outline, and rounder small buttons. */
+:root .secondary, :root .secondary:disabled { border-color: transparent; background: var(--soft); }
+:root .sm { --button-size: 32px; border-radius: 9px; }
+@media (hover: hover) and (pointer: fine) {
+  :root .secondary:hover:not(:disabled) { border-color: transparent; background: var(--soft-hover); }
+  :root .ghost:hover:not(:disabled) { background: var(--soft); }
+}

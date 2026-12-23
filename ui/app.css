@@ -8,7 +8,16 @@
   /* Method and syntax colours. Always text on a surface, so they come from the text-safe tone set. */
   --m-get: var(--tone-green); --m-post: var(--tone-amber); --m-put: var(--tone-sky); --m-patch: var(--tone-violet); --m-delete: var(--tone-rose); --m-other: var(--tone-teal);
 }
+/* The look every screen shares: soft filled controls, rounded cards, lines you barely see. The sidebar and dialogs mix them again from their own colors. */
+:root, .side {
+  --soft: color-mix(in oklab, var(--foreground) 6%, transparent); --soft-hover: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --line: color-mix(in oklab, var(--foreground) 7%, transparent); --card-edge: color-mix(in oklab, var(--foreground) 10%, transparent); --card: color-mix(in oklab, var(--foreground) 2.5%, var(--surface));
+  --lift: var(--surface); --ring: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
+}
+:root[data-theme="dark"], :root[data-theme="dark"] .side { --lift: color-mix(in oklab, var(--foreground) 13%, var(--surface-muted)); }
 * { box-sizing: border-box; }
+/* The system's own arrow is heavy and sits against the edge. Important, because each control sets its own background. */
+select { appearance: none; -webkit-appearance: none; padding-right: 26px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E") !important; background-position: right 8px center !important; background-size: 12px !important; background-repeat: no-repeat !important; text-overflow: ellipsis; }
 html, body, #root { height: 100%; margin: 0; overflow: hidden; }
 body { background: var(--grain, none), var(--chrome, none), var(--surface-muted); color: var(--foreground); font: 13px/1.45 var(--font-body); user-select: none; -webkit-user-select: none; -webkit-font-smoothing: antialiased; }
 input, textarea, .cm-editor, .selectable { user-select: text; -webkit-user-select: text; }
@@ -38,11 +47,14 @@ input, textarea, .cm-editor, .selectable { user-select: text; -webkit-user-selec
 .sheet { display: flex; flex: 1; flex-direction: column; min-width: 0; margin: 8px 8px 8px 0; overflow: hidden; border: 1px solid color-mix(in oklab, var(--side-foreground, var(--foreground)) 10%, transparent); box-shadow: 0 1px 3px rgb(0 0 0 / .08); border-radius: 10px; background: var(--surface); }
 /* Without the sidebar the traffic lights sit on the sheet, so it fills the window: an inset corner would cut through them. */
 .no-side .sheet { margin: 0; border: 0; border-radius: 0; }
-.no-side .sheet > header > :first-child { padding-left: 106px; }
+.no-side .sheet > header > :first-child, .no-side .sheet > div > header > :first-child { padding-left: 106px; }
 .panes { display: flex; flex: 1; min-height: 0; }
 .panes.stacked { flex-direction: column; }
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
-.pane-grip { position: relative; flex: none; width: 1px; background: var(--border); cursor: col-resize; touch-action: none; }
+.panes.follow > .pane { transition: flex-grow .2s ease-out; }
+@media (prefers-reduced-motion: reduce) { .panes.follow > .pane { transition: none; } }
+.turns { flex: none; padding: 12px 16px 0; }
+.pane-grip { position: relative; flex: none; width: 1px; background: var(--line); cursor: col-resize; touch-action: none; }
 .pane-grip::after { content: ""; position: absolute; inset: 0 -4px; z-index: 1; }
 .stacked > .pane-grip { width: auto; height: 1px; cursor: row-resize; }
 .stacked > .pane-grip::after { inset: -4px 0; }
@@ -66,3 +78,8 @@ input, textarea, .cm-editor, .selectable { user-select: text; -webkit-user-selec
 .code .cm-foldPlaceholder { border: 0; background: var(--selected); color: var(--text-secondary); }
 .var { border-radius: 3px; background: color-mix(in oklab, var(--accent) 14%, transparent); color: var(--link-accent); }
 :root .var.unknown { background: color-mix(in oklab, var(--danger) 14%, transparent); color: var(--danger); }
+
+.dropping { position: fixed; z-index: 60; inset: 8px; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 12px; background: color-mix(in oklab, var(--surface) 88%, transparent); pointer-events: none; }
+.dropping div { display: flex; flex-direction: column; gap: 4px; text-align: center; }
+.dropping strong { font-size: 20px; font-weight: 600; }
+.dropping span { color: var(--text-secondary); }

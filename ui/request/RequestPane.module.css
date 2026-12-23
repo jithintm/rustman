@@ -1,30 +1,32 @@
 .root { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
-.strip { display: flex; flex: none; min-width: 0; padding: 8px 12px 0; container-type: inline-size; }
+.strip { display: flex; flex: none; min-width: 0; padding: 14px 16px 0; container-type: inline-size; }
 .strip > * { flex: 0 1 auto; }
 /* In a very narrow pane the arrows and fades leave only half a label. Scrolling and arrow keys still work. */
 @container (max-width: 260px) { .strip [role="tablist"][aria-label] { padding: 2px; } .strip button[aria-label^="Scroll tabs"] { display: none; } .strip div { mask-image: none; } }
 .count { margin-left: 4px; color: var(--text-muted); font-size: 11px; }
 /* Outranks the spacing Arc gives tab panels. */
-.root > .content { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; margin: 0; overflow: auto; padding: 8px 12px 12px; color: var(--foreground); font-size: 13px; }
+.root > .content { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 0; margin: 0; overflow: auto; padding: 14px 16px 16px; color: var(--foreground); font-size: 13px; }
 .content > * { flex-shrink: 0; }
 .root > .content > .editor, .root > .content > .editorBlock { flex: 1 0 180px; }
 .root > .content > .query { flex-grow: 2; }
 .editorBlock { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
 .editorLabel { color: var(--text-secondary); font-size: 12px; font-weight: 500; }
-.editor { flex: 1; min-height: 140px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; }
-.editor:focus-within { border-color: var(--accent); }
+.editor { flex: 1; min-height: 140px; overflow: hidden; padding: 6px 0; border: 1px solid var(--card-edge); border-radius: 14px; background: var(--card); }
+.editor:focus-within { border-color: color-mix(in oklab, var(--accent) 60%, transparent); }
 .root > .content > .notes { flex: 1 0 160px; }
 .modes { display: flex; flex-wrap: wrap; gap: 2px; }
-.modes span { display: block; border-radius: 6px; padding: 3px 10px; color: var(--text-secondary); font-size: 12px; cursor: pointer; }
+.modes span { display: block; border-radius: 8px; padding: 4px 11px; color: var(--text-secondary); font-size: 13px; cursor: pointer; }
 .modes span:hover { background: var(--hover); }
 .modes input:checked + span { background: var(--selected); color: var(--foreground); font-weight: 500; }
 .modes input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
-.section { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 8px; }
-.section h3 { margin: 0; font-size: 13px; font-weight: 500; }
+.section { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 14px; }
+.section h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .testRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
 .testRow .grow { flex: 1 1 100px; }
 .pickers { display: flex; flex-wrap: wrap; gap: 8px; }
 .pickers > label { flex: 1 1 180px; min-width: 0; }
-.protos { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.protos li { display: flex; align-items: center; gap: 8px; height: 28px; border-bottom: 1px solid var(--border); }
+.protos { display: flex; flex-direction: column; margin: 0; padding: 0; overflow: hidden; list-style: none; border: 1px solid var(--card-edge); border-radius: 14px; background: var(--card); }
+.protos li { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 8px 0 14px; }
 .protos span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.protos li + li { border-top: 1px solid var(--line); }
+.protos:empty { display: none; }

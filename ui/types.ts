@@ -40,10 +40,10 @@ export interface UpdateInfo { current: string; latest: string; newer: boolean; u
 export interface Settings {
   theme: "system" | "light" | "dark"; /** Id of the theme in use: a built-in one or one of `looks`. */ look: string; looks: Look[]; layout: "stacked" | "side"; sidebarOpen: boolean; sidebarWidth: number;
   /** Share of the main area given to the request pane, 0.2 to 0.8. */
-  split: number; wrap: boolean; checkUpdates: boolean; collapsed: Record<string, boolean>;
+  split: number; /** Give the pane in use more room. Dragging the divider turns this off. */ follow: boolean; wrap: boolean; checkUpdates: boolean; collapsed: Record<string, boolean>;
 }
 export type RequestTab = "params" | "headers" | "body" | "auth" | "tests" | "settings" | "notes";
-export type ResponseTab = "body" | "headers" | "tests" | "sent" | "events";
+export type ResponseTab = "body" | "headers" | "tests" | "changes" | "sent" | "events";
 export interface Tab { id: string; request: Request; /** The saved item this tab edits, if any. */ savedId: string | null; /** For a copy of a saved item: where auth and variables are still inherited from. */ from?: string; requestTab: RequestTab; responseTab: ResponseTab }
 export interface Session { tabs: Tab[]; activeTabId: string | null; }
 export interface AppData { version: number; collections: Collection[]; environments: Environment[]; activeEnvId: string | null; history: HistoryEntry[]; settings: Settings; session: Session }
@@ -54,6 +54,6 @@ export interface Run {
   error: string | null; events: StreamEvent[]; tests: TestResult[]; /** Variables this run copied into the environment. */ extracted: { variable: string; value: string }[];
 }
 export type DialogState =
-  | null | { kind: "environments"; id?: string } | { kind: "settings" } | { kind: "themes" } | { kind: "import" } | { kind: "code" } | { kind: "save"; tabId: string }
+  | null | { kind: "environments"; id?: string } | { kind: "settings" } | { kind: "themes" } | { kind: "import"; files?: File[] } | { kind: "code" } | { kind: "save"; tabId: string }
   | { kind: "runner"; targetId: string } | { kind: "collection"; id: string }
   | { kind: "confirm"; title: string; message: string; action: string; onConfirm: () => void };

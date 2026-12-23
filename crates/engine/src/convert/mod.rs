@@ -2,7 +2,7 @@
 mod codegen;
 mod curl;
 mod dotenv;
-mod openapi;
+pub(crate) mod openapi;
 mod postman;
 
 use std::{collections::HashMap, ops::Range};

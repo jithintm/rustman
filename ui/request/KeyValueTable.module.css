@@ -1,14 +1,16 @@
 .table { display: flex; flex-direction: column; min-width: 260px; }
-.head { display: flex; justify-content: flex-end; }
-.bulk { border: 0; border-radius: 6px; padding: 2px 8px; background: transparent; color: var(--text-muted); font: inherit; font-size: 12px; cursor: pointer; }
+.head { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+.bulk { border: 0; border-radius: 8px; padding: 4px 8px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer; }
 .bulk:hover { background: var(--hover); color: var(--foreground); }
-.row { display: flex; align-items: center; gap: 8px; min-height: 30px; border-bottom: 1px solid var(--border); }
-.cell { min-width: 0; height: 28px; border: 1px solid transparent; border-radius: 6px; padding: 0 8px; background: transparent; color: var(--foreground); font-family: var(--font-mono); font-size: 12px; }
+.row { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 8px 0 14px; }
+.cell { min-width: 0; height: 30px; border: 1px solid transparent; border-radius: 8px; padding: 0 8px; background: transparent; color: var(--foreground); font-family: var(--font-mono); font-size: 12px; }
 .cell:hover { background: var(--hover); }
 .cell:focus { border-color: var(--accent); background: var(--surface); outline: none; }
 .cell[data-unknown] { color: var(--danger); }
-.key { flex: 2 1 0; }
-.value { flex: 3 1 0; }
+.key { flex: 0 0 36%; }
+.value { flex: 1 1 0; }
 .row[data-off] .cell { color: var(--text-muted); }
 .actions { display: flex; flex: none; justify-content: flex-end; align-items: center; gap: 2px; min-width: 28px; }
 .text { min-height: 180px; margin-top: 4px; }
+.card { overflow: hidden; border: 1px solid var(--card-edge); border-radius: 14px; background: var(--card); }
+.row + .row { border-top: 1px solid var(--line); }

@@ -1,6 +1,6 @@
 //! Descriptor-driven gRPC: schemas come from .proto files or server reflection.
-mod json;
-mod schema;
+pub(crate) mod json;
+pub(crate) mod schema;
 mod transport;
 
 use std::{future::Future, time::Duration, time::Instant};

@@ -101,7 +101,7 @@ export function KeyValueTable({ rows, onChange, label, keyPlaceholder = "Name", 
         <textarea className={`${f.textarea} ${f.mono} ${styles.text}`} aria-label={`${label} as text`} spellCheck={false} autoFocus value={bulk.text} placeholder={"name: value\n// disabled: value"}
           onChange={(e) => { setBulk({ ...bulk, text: e.target.value }); onChange(fromText(e.target.value, bulk.base)); }} />
       ) : (
-        shown.map((r, i) => {
+        <div className={styles.card}>{shown.map((r, i) => {
           const isBlank = !rows.includes(r), bad = [...unknown(r.key), ...unknown(r.value)], name = r.key || `row ${i + 1}`;
           const warn = bad.length ? `Not defined: ${bad.join(", ")}` : undefined;
           return (
@@ -120,7 +120,7 @@ export function KeyValueTable({ rows, onChange, label, keyPlaceholder = "Name", 
               </div>
             </div>
           );
-        })
+        })}</div>
       )}
       {suggestions && <datalist id={listId}>{suggestions.map((s) => <option key={s} value={s} />)}</datalist>}
     </div>

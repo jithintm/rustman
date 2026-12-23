@@ -1,9 +1,9 @@
-import { memo, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { Cancel01Icon } from "@hugeicons/core-free-icons";
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { Cancel01Icon, GridTableIcon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/components/arc/lib/icons";
 import { title } from "@/lib/format";
 import { Method } from "@/shared/Method";
-import { closeOthers, closeTab, duplicateTab, isDirty, moveTab, saveTab, selectTab, useStore } from "@/store";
+import { closeOthers, closeTab, closeTable, duplicateTab, isDirty, moveTab, saveTab, selectTab, selectTable, useStore } from "@/store";
 import type { Tab } from "@/types";
 import { menuPoint, type OpenMenu } from "./Menu";
 import styles from "./Sidebar.module.css";
@@ -42,6 +42,7 @@ const Row = memo(function Row({ tab, active, openMenu }: { tab: Tab; active: boo
 
 export function OpenTabs({ openMenu }: { openMenu: OpenMenu }) {
   const tabs = useStore((s) => s.tabs), activeId = useStore((s) => s.activeTabId);
+  const tables = useStore((s) => s.tables), tableId = useStore((s) => s.activeTableId);
   const list = useRef<HTMLDivElement>(null), dragged = useRef<string | null>(null);
   const [drop, setDrop] = useState<{ before: string | null } | null>(null);
   const focus = (id: string) => requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-tab="${id}"] [role=tab]`)?.focus());
@@ -77,7 +78,15 @@ export function OpenTabs({ openMenu }: { openMenu: OpenMenu }) {
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null); }}
         onDrop={(e) => { e.preventDefault(); if (dragged.current) moveTab(dragged.current, target(e)); end(); }}
         onDragEnd={end}>
-        {tabs.map((tab) => <Row key={tab.id} tab={tab} active={tab.id === activeId} openMenu={openMenu} />)}
+        {tabs.map((tab) => <Fragment key={tab.id}>
+          <Row tab={tab} active={tab.id === activeId && !tableId} openMenu={openMenu} />
+          {tables.filter((t) => t.tabId === tab.id).map((t) => (
+            <div key={t.id} className={`${styles.tab} ${styles.child}`} data-active={t.id === tableId || undefined} role="presentation" onMouseUp={(e) => { if (e.button === 1) closeTable(t.id); }}>
+              <button type="button" role="tab" aria-selected={t.id === tableId} className={styles.tabButton} title={`Table: ${t.name}`} onClick={() => selectTable(t.id)}><Icon icon={GridTableIcon} size={14} /><span className={styles.truncate}>{t.name}</span></button>
+              <span className={styles.tabEnd}><button type="button" className={styles.action} aria-label={`Close table ${t.name}`} onClick={() => closeTable(t.id)}><Icon icon={Cancel01Icon} size={14} /></button></span>
+            </div>
+          ))}
+        </Fragment>)}
         {drop && <DropLine list={list.current} before={drop.before} />}
       </div>
     </section>
@@ -85,7 +94,7 @@ export function OpenTabs({ openMenu }: { openMenu: OpenMenu }) {
 }
 function DropLine({ list, before }: { list: HTMLElement | null; before: string | null }) {
   const row = before ? list?.querySelector<HTMLElement>(`[data-tab="${before}"]`) : null;
-  const last = list?.querySelector<HTMLElement>("[data-tab]:last-of-type");
+  const last = [...(list?.querySelectorAll<HTMLElement>("[data-tab]") ?? [])].at(-1);
   const top = row ? row.offsetTop : last ? last.offsetTop + last.offsetHeight : 0;
   return <span className={styles.line} style={{ top: Math.max(0, top - 1) }} aria-hidden="true" />;
 }

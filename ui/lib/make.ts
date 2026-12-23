@@ -12,4 +12,4 @@ export const request = (over: Partial<Request> = {}): Request => ({
 export const folder = (name = "New folder"): Folder => ({ id: uid(), name, auth: auth(), items: [] });
 export const collection = (name = "New collection"): Collection => ({ id: uid(), name, auth: auth("none"), variables: [], items: [] });
 export const environment = (name = "New environment"): Environment => ({ id: uid(), name, variables: [] });
-export const settings = (): Settings => ({ theme: "system", look: "iris", looks: [], layout: "side", sidebarOpen: true, sidebarWidth: 264, split: 0.5, wrap: true, checkUpdates: true, collapsed: {} });
+export const settings = (): Settings => ({ theme: "system", look: "iris", looks: [], layout: "side", sidebarOpen: true, sidebarWidth: 264, split: 0.5, follow: true, wrap: true, checkUpdates: true, collapsed: {} });

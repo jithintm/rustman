@@ -4,19 +4,26 @@ import { readLook } from "./theme/theme";
 import { runExtracts, runTests } from "./lib/check";
 import * as make from "./lib/make";
 import { lacksSecret, withoutSecrets } from "./lib/secret";
+import { lists, newView, type TableView } from "./lib/table";
 import * as tree from "./lib/tree";
 import { scope, toVars } from "./lib/vars";
-import type { AppData, Collection, DialogState, Environment, HistoryEntry, Item, Request, Run, Session, Settings, StreamEvent, Tab } from "./types";
+import type { AppData, Collection, DialogState, Environment, HistoryEntry, HttpResponse, Item, Request, Run, Session, Settings, StreamEvent, Tab } from "./types";
 
 export interface Notice { title: string; description?: string; undo?: () => void; action?: { label: string; run: () => void } }
+/** A response opened as a table. It keeps its own copy of the data, for as long as the app is open. */
+export interface Table { id: string; tabId: string; runId: string; name: string; value: unknown; view: TableView }
+/** The response others are compared with. */
+export interface Baseline { http: HttpResponse; at: number; kept: boolean }
 interface Store {
   loaded: boolean; notices: Notice[];
   collections: Collection[]; environments: Environment[]; activeEnvId: string | null; history: HistoryEntry[]; settings: Settings;
   tabs: Tab[]; activeTabId: string | null; closed: Tab[]; runs: Record<string, Run>; dialog: DialogState; palette: boolean;
+  tables: Table[]; activeTableId: string | null; /** Per tab, the run whose response was closed. */ hiddenRuns: Record<string, string>; baselines: Record<string, Baseline>;
+  /** An update being installed, or waiting for a restart. */ update: { version: string; ready: boolean } | null;
 }
 export const useStore = create<Store>(() => ({
   loaded: false, notices: [], collections: [], environments: [], activeEnvId: null, history: [], settings: make.settings(),
-  tabs: [], activeTabId: null, closed: [], runs: {}, dialog: null, palette: false,
+  tabs: [], activeTabId: null, closed: [], runs: {}, dialog: null, palette: false, tables: [], activeTableId: null, hiddenRuns: {}, baselines: {}, update: null,
 }));
 const get = useStore.getState, set = useStore.setState;
 
@@ -50,18 +57,31 @@ export async function quit() {
   warned = true;
   notify("Your changes could not be saved", `${failed} Quit again to close without saving.`);
 }
-let updating = false;
-/** Replaces the app, saves, then restarts into the new version. */
+/** Restarts into the version already installed. Tabs come back, responses and tables do not. */
+export async function restart(sure = false) {
+  const busy = Object.values(get().runs).filter((r) => ["sending", "streaming"].includes(r.status)).length;
+  if (busy && !sure) return set({ dialog: { kind: "confirm", title: "Restart now?", message: `${busy === 1 ? "A request or connection is" : `${busy} requests or connections are`} still open and will be stopped.`, action: "Restart", onConfirm: () => void restart(true) } });
+  if (await flush()) notify("Rustman did not restart", "Your last changes could not be saved.", undefined, { label: "Restart anyway", run: () => void api.restart() });
+  else await api.restart();
+}
+function ready(version: string) {
+  set({ update: { version, ready: true } });
+  // The line about it is in the sidebar, which can be hidden.
+  if (!get().settings.sidebarOpen) notify("Update ready", "Restart when it suits you. Your tabs come back.", undefined, { label: "Restart", run: () => void restart() });
+}
+/** Installs beside the running copy, which keeps working until the next restart. */
 export async function installUpdate(version: string) {
-  if (updating) return;
-  updating = true;
-  notify(`Downloading version ${version}`, "Rustman restarts when it is ready. You can keep working.");
-  try {
-    await api.installUpdate();
-    if (await flush()) notify(`Version ${version} is installed`, "Your last changes could not be saved, so Rustman did not restart.", undefined, { label: "Restart anyway", run: () => void api.restart() });
-    else await api.restart();
-  } catch (e) { notify("Rustman was not updated", String(e)); }
-  updating = false;
+  if (get().update) return;
+  set({ update: { version, ready: false } });
+  try { await api.installUpdate(); ready(version); }
+  catch (e) { set({ update: null }); throw e; }
+}
+/** Also notices an app that something else replaced, such as a build from source. */
+export async function findReplaced() {
+  const { update } = get();
+  if (update) return;
+  const version = await api.replaced();
+  if (version !== null && !get().update) ready(version);
 }
 /** A damaged theme must not stop the app from drawing. */
 function readSettings(saved: unknown): Settings {
@@ -119,7 +139,7 @@ export function openTab(request?: Request, savedId: string | null = null, from?:
 /** Opens a saved request, or focuses its tab when it is already open. */
 export function openSaved(id: string) {
   const open = get().tabs.find((t) => t.savedId === id);
-  if (open) return set({ activeTabId: open.id });
+  if (open) return selectTab(open.id);
   const hit = tree.find(get().collections, id);
   if (hit?.item.kind === "request") { const { kind: _, ...request } = hit.item; openTab(structuredClone(request), id); }
 }
@@ -132,7 +152,37 @@ export function openHistory({ request }: HistoryEntry) {
   if (lacksSecret(copy)) notify("Credentials are not kept in history", "Enter them again before you send this request.");
 }
 export const duplicateTab = (tab: Tab) => openTab({ ...structuredClone(tab.request), id: make.uid() }, null, origin(tab) ?? undefined);
-export const selectTab = (id: string) => set({ activeTabId: id });
+export const selectTab = (id: string) => set({ activeTabId: id, activeTableId: null });
+
+// ---------- tables ----------
+export function openTable(tabId: string, runId: string, value: unknown) {
+  const open = get().tables.find((t) => t.tabId === tabId && t.runId === runId);
+  if (open) return selectTable(open.id);
+  const found = lists(value)[0];
+  if (!found) return notify("There is nothing to show as a table", "The response has no list or fields, or it is not complete JSON.");
+  const table: Table = { id: make.uid(), tabId, runId, name: found.name, value, view: newView(found.id) };
+  set((s) => ({ tables: [...s.tables, table], activeTabId: tabId, activeTableId: table.id }));
+}
+export const selectTable = (id: string) => set((s) => { const t = s.tables.find((x) => x.id === id); return t ? { activeTabId: t.tabId, activeTableId: id } : {}; });
+export const leaveTable = () => set({ activeTableId: null });
+export const closeTable = (id: string) => set((s) => ({ tables: s.tables.filter((t) => t.id !== id), activeTableId: s.activeTableId === id ? null : s.activeTableId }));
+export const patchTable = (id: string, patch: Partial<Table>) => set((s) => ({ tables: s.tables.map((t) => (t.id !== id ? t : { ...t, ...patch, name: patch.value !== undefined || (patch.view && patch.view.list !== t.view.list) ? lists(patch.value ?? t.value).find((l) => l.id === (patch.view ?? t.view).list)?.name ?? t.name : t.name })) }));
+/** Keeps the shown response to compare all later ones with, or goes back to comparing with the previous one. */
+export function keepBaseline(tabId: string, kept: boolean) {
+  const run = get().runs[tabId];
+  if (run?.http) set((s) => ({ baselines: { ...s.baselines, [tabId]: { http: run.http!, at: run.startedAt, kept } } }));
+}
+export const hideResponse = (tabId: string) => set((s) => (s.runs[tabId] ? { hiddenRuns: { ...s.hiddenRuns, [tabId]: s.runs[tabId].id } } : {}));
+export const showResponse = (tabId: string) => set((s) => ({ hiddenRuns: { ...s.hiddenRuns, [tabId]: "" } }));
+// Any way of going to another request leaves the table, and a table goes with its request.
+useStore.subscribe((now, before) => {
+  if (now.tabs !== before.tabs && Object.keys(now.baselines).some((id) => !now.tabs.some((t) => t.id === id))) set({ baselines: Object.fromEntries(Object.entries(now.baselines).filter(([id]) => now.tabs.some((t) => t.id === id))) });
+  if (now.tabs !== before.tabs && now.tables.some((t) => !now.tabs.some((x) => x.id === t.tabId))) {
+    const tables = now.tables.filter((t) => now.tabs.some((x) => x.id === t.tabId));
+    set({ tables, activeTableId: tables.some((t) => t.id === now.activeTableId) ? now.activeTableId : null });
+  } else if (now.activeTabId !== before.activeTabId && now.activeTableId && now.activeTableId === before.activeTableId) set({ activeTableId: null });
+});
+
 export function stepTab(by: 1 | -1) {
   const { tabs, activeTabId } = get(), at = tabs.findIndex((t) => t.id === activeTabId);
   if (tabs.length) set({ activeTabId: tabs[(at + by + tabs.length) % tabs.length].id });
@@ -300,6 +350,8 @@ export async function send(tabId: string) {
   // Sending again must not drop a connection someone is using.
   if (tab.request.protocol === "websocket" && ["sending", "streaming"].includes(get().runs[tabId]?.status)) return;
   cancel(tabId);
+  const last = get().runs[tabId];
+  if (last?.http && !last.http.isBinary && !get().baselines[tabId]?.kept) set((s) => ({ baselines: { ...s.baselines, [tabId]: { http: last.http!, at: last.startedAt, kept: false } } }));
   // Snapshot now: later edits must not change what history says was sent.
   const request = structuredClone(tab.request), runId = make.uid(), startedAt = Date.now();
   set((s) => ({ runs: { ...s.runs, [tabId]: { id: runId, status: "sending", startedAt, http: null, grpc: null, error: null, events: [], tests: [], extracted: [] } } }));

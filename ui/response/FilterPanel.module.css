@@ -1,12 +1,12 @@
-.panel { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 190px; max-height: 60%; margin: 2px 12px 8px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-muted); }
-.head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 6px 6px 12px; }
+.panel { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 190px; max-height: 60%; margin: 0 16px 12px; overflow: hidden; border: 1px solid var(--card-edge); border-radius: 14px; background: var(--card); }
+.head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 10px 8px 16px; }
 .head strong { flex: none; font-weight: 500; }
 .head .input { flex: 0 1 180px; }
-.input { min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: inherit; font: 12px var(--font-body); }
-.input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.input { min-width: 0; height: 30px; padding: 0 10px; border: 1px solid transparent; border-radius: 9px; background: var(--soft); color: var(--foreground); font: 13px var(--font-body); }
+.input:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
 .tree, .tree ul { margin: 0; padding: 0; list-style: none; }
-.tree { flex: 1 1 auto; min-height: 56px; overflow: auto; padding: 0 6px 6px; }
-.field { display: flex; align-items: center; height: 26px; border-radius: 6px; }
+.tree { flex: 1 1 auto; min-height: 56px; overflow: auto; padding: 0 10px 10px; }
+.field { display: flex; align-items: center; height: 30px; border-radius: 8px; }
 .field:hover { background: var(--hover); }
 .field label { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 100%; }
 .field input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
@@ -15,7 +15,7 @@
 .twist[data-open="true"] svg { transform: rotate(90deg); }
 .name { flex: none; max-width: 60%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .note { min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
-.rules { display: flex; flex: none; flex-direction: column; gap: 6px; max-height: 50%; overflow: auto; padding: 6px 6px 6px 12px; border-top: 1px solid var(--border); }
+.rules { display: flex; flex: none; flex-direction: column; gap: 8px; max-height: 50%; overflow: auto; padding: 10px 10px 10px 16px; border-top: 1px solid var(--line); }
 .rule { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; }
 .rule .input { flex: 1 1 80px; }
 .rule select:first-of-type { flex: 2 1 120px; }
@@ -24,5 +24,5 @@
 .add { align-self: flex-start; margin-left: -6px; padding: 0 8px 0 6px; }
 .remove { width: 28px; justify-content: center; padding: 0; }
 .add:hover, .remove:hover, .twist:hover { background: var(--hover); color: var(--foreground); }
-.hint { margin: 0; padding: 8px 12px; color: var(--text-secondary); font-size: 12px; }
+.hint { margin: 0; padding: 8px 16px; color: var(--text-secondary); font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .twist svg { transition: none; } }

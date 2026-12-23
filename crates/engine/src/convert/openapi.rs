@@ -47,7 +47,7 @@ pub fn parse_yaml(text: &str) -> Result<Value, String> {
     convert(yaml, &mut 2_000_000)
 }
 
-fn text(v: &Value) -> String {
+pub(crate) fn text(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
         Value::Null => String::new(),
@@ -55,16 +55,16 @@ fn text(v: &Value) -> String {
     }
 }
 
-fn list(v: &Value) -> &[Value] {
+pub(crate) fn list(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], Vec::as_slice)
 }
 
-fn entries(v: &Value) -> impl Iterator<Item = (&String, &Value)> {
+pub(crate) fn entries(v: &Value) -> impl Iterator<Item = (&String, &Value)> {
     v.as_object().into_iter().flatten()
 }
 
 /// Follows local $ref chains; a cycle or an outside reference ends at null.
-fn resolve<'a>(root: &'a Value, mut v: &'a Value) -> &'a Value {
+pub(crate) fn resolve<'a>(root: &'a Value, mut v: &'a Value) -> &'a Value {
     for _ in 0..16 {
         let Some(r) = v["$ref"].as_str() else { return v };
         v = r.strip_prefix('#').and_then(|p| root.pointer(p)).unwrap_or(&Value::Null);
@@ -279,7 +279,7 @@ fn scheme_auth(cx: &mut Import, name: &str, scopes: &Value, scheme: &Value) -> A
     a
 }
 
-fn base_url(root: &Value) -> String {
+pub(crate) fn base_url(root: &Value) -> String {
     if !root["swagger"].is_null() {
         let path = text(&root["basePath"]);
         let path = path.trim_end_matches('/');
@@ -291,7 +291,7 @@ fn base_url(root: &Value) -> String {
     server_url(&root["servers"][0])
 }
 
-fn server_url(server: &Value) -> String {
+pub(crate) fn server_url(server: &Value) -> String {
     let mut url = text(&server["url"]);
     for (name, v) in entries(&server["variables"]) {
         url = url.replace(&format!("{{{name}}}"), &text(&v["default"]));

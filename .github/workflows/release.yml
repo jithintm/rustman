@@ -36,6 +36,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
       - run: |
           mkdir out
+          for t in aarch64 x86_64; do cargo build --release -p rustman-cli --target $t-apple-darwin; done
+          lipo -create -output rustman-cli target/{aarch64,x86_64}-apple-darwin/release/rustman-cli
+          ditto -c -k rustman-cli out/rustman-cli-macos-universal.zip
           cd target/universal-apple-darwin/release/bundle/macos
           ditto -c -k --keepParent Rustman.app "$GITHUB_WORKSPACE/out/Rustman-macos-universal.zip"
           cp Rustman.app.tar.gz "$GITHUB_WORKSPACE/out/"

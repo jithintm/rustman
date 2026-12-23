@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { FloppyDiskIcon, LayoutTwoColumnIcon, LayoutTwoRowIcon, SourceCodeIcon } from "@hugeicons/core-free-icons";
+import { Badge } from "@/components/arc/badge/badge";
 import { Icon } from "@/components/arc/lib/icons";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { api } from "@/api";
 import * as tree from "@/lib/tree";
+import { joinQuery, splitQuery } from "@/lib/query";
+import { duration, statusTone } from "@/lib/format";
 import { missing } from "@/lib/vars";
-import { cancel, isDirty, notify, origin, patchRequest, patchSettings, patchTab, rename, saveTab, send, setDialog, useStore } from "@/store";
+import { cancel, isDirty, notify, origin, patchRequest, patchSettings, patchTab, rename, saveTab, send, showResponse, setDialog, useStore } from "@/store";
 import { composing } from "@/shared/keys";
 import { methodColor } from "@/shared/Method";
 import type { Protocol, Request, Tab } from "@/types";
@@ -20,7 +23,7 @@ const URL_HINT: Record<Protocol, string> = { http: "Enter a URL or paste a cURL 
 export function Bar({ tab }: { tab: Tab }) {
   const { request, savedId } = tab;
   const collections = useStore((s) => s.collections), layout = useStore((s) => s.settings.layout);
-  const status = useStore((s) => s.runs[tab.id]?.status);
+  const run = useStore((s) => s.runs[tab.id]), status = run?.status, hidden = useStore((s) => !!run && s.hiddenRuns[tab.id] === run.id);
   const scope = useScope(origin(tab)), hit = savedId ? tree.find(collections, savedId) : null;
   const running = status === "sending" || status === "streaming", ws = request.protocol === "websocket";
   const dirty = isDirty(tab, collections), unknown = missing(request.url, scope);
@@ -29,6 +32,16 @@ export function Bar({ tab }: { tab: Tab }) {
   const [name, setName] = useState<string | null>(null);
   // Likewise a custom method while it is typed.
   const [custom, setCustom] = useState<string | null>(null);
+  // The address as typed, until the request changes some other way. Rewriting it mid-word would move the cursor.
+  const [typed, setTyped] = useState<{ text: string; url: string; params: Request["params"] } | null>(null);
+  const hasQuery = request.protocol !== "grpc";
+  const address = !hasQuery ? request.url : typed && typed.url === request.url && typed.params === request.params ? typed.text : joinQuery(request.url, request.params);
+  const changeAddress = (text: string) => {
+    if (!hasQuery) return patchRequest(tab.id, { url: text });
+    const next = splitQuery(text, request.params);
+    setTyped({ text, ...next });
+    patchRequest(tab.id, next);
+  };
   const isCustom = custom !== null || !METHODS.includes(request.method);
   const changeName = (value: string) => {
     setName(value);
@@ -95,9 +108,10 @@ export function Bar({ tab }: { tab: Tab }) {
           </select>
         ))}
         <div className={styles.url}>
-          <UrlField value={request.url} hint={URL_HINT[request.protocol]} vars={scope} onChange={(url) => patchRequest(tab.id, { url })} onEnter={() => void send(tab.id)} onCurl={(text) => void importCurl(text)} />
+          <UrlField value={address} hint={URL_HINT[request.protocol]} vars={scope} onChange={changeAddress} onEnter={() => void send(tab.id)} onCurl={(text) => void importCurl(text)} />
           {unknown.length > 0 && <span className={styles.warn} role="status" title={`Not defined in this environment: ${unknown.join(", ")}`}>Not defined: {unknown.join(", ")}</span>}
         </div>
+        {hidden && run && <button type="button" className={`${f.button} ${styles.back}`} onClick={() => showResponse(tab.id)}>{run.http ? <><Badge size="sm" tone={statusTone(run.http.status)}>{String(run.http.status)}</Badge>{duration(run.http.totalMs)}</> : "Response"}<span className="sr-only">, show response</span></button>}
         <button type="button" className={styles.send} data-running={running || undefined} disabled={!running && !request.url.trim()} onClick={(e) => { if (e.detail > 1) return; if (running) cancel(tab.id); else void send(tab.id); }}>{sendLabel}</button>
       </div>
     </header>

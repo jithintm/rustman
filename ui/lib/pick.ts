@@ -18,7 +18,7 @@ export function kindOf(v: unknown): Kind {
   if (Array.isArray(v)) return "list";
   return typeof v === "object" ? "object" : typeof v === "number" ? "number" : typeof v === "boolean" ? "boolean" : "text";
 }
-const textOf = (v: unknown) => (typeof v === "string" ? v : isRaw(v) ? (v as { rawJSON: string }).rawJSON : JSON.stringify(v) ?? "");
+export const textOf = (v: unknown) => (typeof v === "string" ? v : isRaw(v) ? (v as { rawJSON: string }).rawJSON : JSON.stringify(v) ?? "");
 /** products[].dimensions.width reads as "products › dimensions › width". */
 export const label = (steps: Step[]) => steps.filter((s) => s !== null).join(" › ") || "Each item";
 
@@ -67,14 +67,14 @@ export function toggle(root: Field, field: Field, picked: string[]): string[] {
   return out;
 }
 
-function values(v: unknown, steps: Step[]): unknown[] {
+export function values(v: unknown, steps: Step[]): unknown[] {
   if (!steps.length) return kindOf(v) === "list" ? (v as unknown[]) : [v];
   const [step, ...rest] = steps;
   if (step === null) return kindOf(v) === "list" ? (v as unknown[]).flatMap((i) => values(i, rest)) : [];
   return kindOf(v) === "object" && Object.hasOwn(v as object, step) ? values((v as Record<string, unknown>)[step], rest) : [];
 }
 const number = (s: string) => (s.trim() === "" ? NaN : Number(s));
-function passes(found: unknown[], { op, value }: Rule): boolean {
+export function passes(found: unknown[], { op, value }: Rule): boolean {
   if (op === "exists") return found.some((v) => v !== null);
   if (op === "isNot") return !passes(found, { op: "is", value } as Rule);
   const want = value.trim().toLowerCase();

@@ -5,7 +5,7 @@ import { uid } from "@/lib/make";
 import { flatten, label, listOf, rows, tick, toggle, type Field, type Picked, type RuleOp } from "@/lib/pick";
 import f from "./FilterPanel.module.css";
 
-const OPS: [RuleOp, string][] = [["is", "is"], ["isNot", "is not"], ["contains", "contains"], ["more", "is more than"], ["less", "is less than"], ["exists", "has a value"]];
+export const OPS: [RuleOp, string][] = [["is", "is"], ["isNot", "is not"], ["contains", "contains"], ["more", "is more than"], ["less", "is less than"], ["exists", "has a value"]];
 const leaf = (x: Field) => !rows(x).length;
 const note = (x: Field) => (x.kinds.has("list") ? `list of ${x.size}` : !leaf(x) ? "group" : x.sample || [...x.kinds].join(" or "));
 

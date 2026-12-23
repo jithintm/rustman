@@ -1,17 +1,20 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Copy01Icon, Download01Icon, TextWrapIcon } from "@hugeicons/core-free-icons";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Cancel01Icon, Copy01Icon, Download01Icon, TextWrapIcon } from "@hugeicons/core-free-icons";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { Icon } from "@/components/arc/lib/icons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/arc/tabs/tabs";
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
+import { diff } from "@/lib/diff";
 import { bytes, duration, statusTone } from "@/lib/format";
-import { cancel, patchSettings, patchTab, send, useStore } from "@/store";
+import { cancel, hideResponse, patchSettings, patchTab, send, useStore } from "@/store";
 import type { ResponseTab, Run, Tab } from "@/types";
 import { Body } from "./Body";
+import { Changes } from "./Changes";
 import { Action, copy, Empty } from "./common";
 import { Composer, Events } from "./Events";
 import { GrpcBody, GrpcHeaders, Headers, Sent, Tests } from "./Panels";
+import { parse } from "./parse";
 import { saveBody } from "./save";
 import s from "./ResponsePane.module.css";
 
@@ -35,11 +38,15 @@ function Failed({ tab, run }: { tab: Tab; run: Run }) {
   );
 }
 
-const LABEL: Record<ResponseTab, string> = { body: "Body", headers: "Headers", tests: "Tests", sent: "Sent", events: "Events" };
+const LABEL: Record<ResponseTab, string> = { body: "Body", headers: "Headers", tests: "Tests", changes: "Changes", sent: "Sent", events: "Events" };
 
 export function ResponsePane({ tab }: { tab: Tab }) {
   const run = useStore((st) => st.runs[tab.id]), wrap = useStore((st) => st.settings.wrap);
   const protocol = tab.request.protocol;
+  const base = useStore((st) => st.baselines[tab.id]), now = run?.http && !run.http.isBinary ? run.http : null, comparing = !!base && !!now && base.http !== now;
+  // Large bodies are only compared once the tab is opened.
+  const ready = comparing && (tab.responseTab === "changes" || base.http.body.length + now.body.length < 1_000_000);
+  const changes = useMemo(() => { const a = ready ? parse(base.http) : null, b = ready ? parse(now!) : null; return a && b ? diff(a.value, b.value) : null; }, [ready, base, now]);
 
   if (!run) return (
     <div className={s.root}>
@@ -64,7 +71,7 @@ export function ResponsePane({ tab }: { tab: Tab }) {
   if (!http && !grpc && !events.length && !(socket && !["error", "cancelled"].includes(run.status)))
     return <div className={s.root}>{run.status === "done" ? <Empty title="Nothing was received"><Button size="sm" onClick={() => void send(tab.id)}>Send again</Button></Empty> : <Failed tab={tab} run={run} />}</div>;
 
-  const applies: ResponseTab[] = http ? ["body", "headers", "tests", "sent", ...(events.length ? ["events" as const] : [])] : grpc ? ["body", "headers"] : ["events"];
+  const applies: ResponseTab[] = http ? ["body", "headers", "tests", ...(comparing ? ["changes" as const] : []), "sent", ...(events.length ? ["events" as const] : [])] : grpc ? ["body", "headers"] : ["events"];
   const active = applies.includes(tab.responseTab) ? tab.responseTab : applies[0];
   const passed = run.tests.filter((t) => t.pass).length;
   const connected = run.status === "streaming" && !events.some((e) => e.kind === "close");
@@ -105,6 +112,7 @@ export function ResponsePane({ tab }: { tab: Tab }) {
           {grpc && <Action label="Copy messages" icon={Copy01Icon} disabled={!grpc.messages.length} onClick={() => void copy(grpc.messages.join("\n"), "Copied messages")} />}
           {http && <Action label="Save body to file" icon={Download01Icon} onClick={() => void saveBody(http)} />}
           <Action label="Wrap lines" icon={TextWrapIcon} aria-pressed={wrap} onClick={() => patchSettings({ wrap: !wrap })} />
+          <Action label="Close response (Esc)" icon={Cancel01Icon} onClick={() => hideResponse(tab.id)} />
         </div>
       </header>
       <Tabs className={s.tabs} value={active} onValueChange={(v) => patchTab(tab.id, { responseTab: v as ResponseTab })}>
@@ -114,6 +122,7 @@ export function ResponsePane({ tab }: { tab: Tab }) {
               <TabsTrigger key={id} value={id}>
                 {LABEL[id]}
                 {id === "headers" && <span className={s.count}>{http ? http.headers.length : grpc!.headers.length + grpc!.trailers.length}</span>}
+                {id === "changes" && changes && <span className={s.count}>{changes.changes.length}{changes.more && "+"}</span>}
                 {id === "tests" && run.tests.length > 0 && <span className={passed < run.tests.length ? s.failCount : s.count}>{passed}/{run.tests.length}</span>}
               </TabsTrigger>
             ))}
@@ -125,6 +134,7 @@ export function ResponsePane({ tab }: { tab: Tab }) {
           {active === "body" && grpc && <GrpcBody key={run.id} res={grpc} wrap={wrap} />}
           {active === "headers" && (http ? <Headers key={run.id} headers={http.headers} /> : grpc && <GrpcHeaders res={grpc} />)}
           {active === "tests" && <Tests run={run} tab={tab} />}
+          {active === "changes" && now && base && <Changes tabId={tab.id} res={now} base={base} result={changes} />}
           {active === "sent" && http && <Sent key={run.id} res={http} tab={tab} runId={run.id} />}
           {active === "events" && <Events key={run.id} events={events} wrap={wrap} />}
           {active === "events" && protocol === "websocket" && <Composer tabId={tab.id} connected={connected} />}

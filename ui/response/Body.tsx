@@ -1,32 +1,21 @@
 import { useDeferredValue, useMemo, useState } from "react";
-import { FilterHorizontalIcon } from "@hugeicons/core-free-icons";
+import { FilterHorizontalIcon, GridTableIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/arc/button/button";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Icon } from "@/components/arc/lib/icons";
 import { jsonPath } from "@/lib/check";
 import { apply, ready, shape, type Picked } from "@/lib/pick";
 import { bytes } from "@/lib/format";
+import { openTable } from "@/store";
 import { CodeEditor, type CodeLanguage } from "@/shared/CodeEditor";
 import type { HttpResponse } from "@/types";
 import { copy, Empty } from "./common";
 import { FilterPanel } from "./FilterPanel";
+import { parse } from "./parse";
 import { saveBody } from "./save";
 import s from "./ResponsePane.module.css";
 
 const LARGE = 1_000_000;
-const parsed = new WeakMap<HttpResponse, { value: unknown } | null>();
-type RawJson = { rawJSON?: (text: string) => unknown };
-
-/** Parsed once per response. Numbers a double cannot hold keep their original text where the engine allows it. */
-function parse(res: HttpResponse) {
-  if (!parsed.has(res)) {
-    const raw = (JSON as RawJson).rawJSON;
-    const keep = (_: string, v: unknown, context?: { source?: string }) => (raw && typeof v === "number" && context?.source && String(v) !== context.source ? raw(context.source) : v);
-    try { parsed.set(res, { value: JSON.parse(res.body, keep) }); } catch { parsed.set(res, null); }
-  }
-  return parsed.get(res);
-}
-
 // Comes before the whole document, so nothing in it can load ahead of the policy.
 const GUARD = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"><meta http-equiv="x-dns-prefetch-control" content="off"><base target="_blank"><style>a,area{pointer-events:none!important}</style>`;
 
@@ -88,6 +77,7 @@ export function Body({ res, runId, tabId, wrap }: { res: HttpResponse; runId: st
           <SegmentedControl label="Body view" value={view} onValueChange={(v) => setView(v as View)}
             options={[{ value: "pretty", label: "Pretty" }, { value: "raw", label: "Raw" }, ...(image || html ? [{ value: "preview", label: "Preview" }] : [])]} />
           {view === "pretty" && isJson && <Button size="sm" variant="secondary" aria-expanded={filter.open} onClick={() => change({ open: !filter.open })}><Icon icon={FilterHorizontalIcon} size={14} />Filter</Button>}
+          {isJson && /^\s*[[{]/.test(res.body) && <Button size="sm" variant="secondary" title="Open as a table in its own tab" onClick={() => openTable(tabId, runId, parse(res)?.value)}><Icon icon={GridTableIcon} size={14} />Table</Button>}
           {view === "pretty" && result && <>
             <span className={result.error ? s.bad : s.muted} role="status">{result.error || result.note}</span>
             {!result.error && <button type="button" className={s.link} onClick={() => void copy(result.text)}>Copy</button>}

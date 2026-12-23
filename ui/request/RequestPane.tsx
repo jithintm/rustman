@@ -1,4 +1,6 @@
+import { useMemo } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/arc/tabs/tabs";
+import { pullQuery } from "@/lib/query";
 import { effectiveAuth } from "@/lib/tree";
 import { origin, patchRequest, patchTab, useStore } from "@/store";
 import type { Request, RequestTab, Tab } from "@/types";
@@ -22,7 +24,7 @@ const HEADERS = ["Accept", "Accept-Encoding", "Accept-Language", "Authorization"
 
 function count(r: Request, tab: RequestTab): number | string {
   const rows = (list: Request["params"]) => list.filter((x) => x.enabled && x.key).length;
-  if (tab === "params") return rows(r.params);
+  if (tab === "params") return rows(pullQuery(r.url, r.params).params);
   if (tab === "headers") return rows(r.protocol === "grpc" ? r.grpc.metadata : r.headers);
   if (tab === "tests") return r.assertions.filter((a) => a.enabled).length + r.extracts.filter((x) => x.enabled).length;
   const on = tab === "body" ? r.protocol === "http" && r.body.mode !== "none" : tab === "auth" ? r.auth.mode !== "inherit" && r.auth.mode !== "none" : tab === "notes" && !!r.notes.trim();
@@ -34,6 +36,7 @@ export function RequestPane({ tab }: { tab: Tab }) {
   // A tab that this protocol lacks falls back here without forgetting the choice.
   const shown = tabs.some(([t]) => t === tab.requestTab) ? tab.requestTab : tabs[0][0];
   const vars = useScope(from);
+  const query = useMemo(() => pullQuery(request.url, request.params), [request.url, request.params]);
   const collections = useStore((s) => s.collections);
   const inherited = effectiveAuth(collections, from, request.auth);
 
@@ -48,7 +51,7 @@ export function RequestPane({ tab }: { tab: Tab }) {
         </TabsList>
       </div>
       <TabsContent forceMount value={shown} className={styles.content}>
-        {shown === "params" && <KeyValueTable key={`${id}-params`} label="Query parameters" rows={request.params} vars={vars} onChange={(params) => patchRequest(id, { params })} />}
+        {shown === "params" && <KeyValueTable key={`${id}-params`} label="Query parameters" rows={query.params} vars={vars} onChange={(params) => patchRequest(id, { url: query.url, params })} />}
         {shown === "headers" && (request.protocol === "grpc"
           ? <KeyValueTable key={`${id}-metadata`} label="Metadata" rows={request.grpc.metadata} vars={vars} onChange={(metadata) => patchRequest(id, { grpc: { ...request.grpc, metadata } })} />
           : <KeyValueTable key={`${id}-headers`} label="Headers" keyPlaceholder="Header" suggestions={HEADERS} rows={request.headers} vars={vars} onChange={(headers) => patchRequest(id, { headers })} />)}

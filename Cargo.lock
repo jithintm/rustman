@@ -1021,11 +1021,14 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "engine"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
  "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "prost",
  "prost-reflect",
  "prost-types",
@@ -1034,6 +1037,7 @@ dependencies = [
  "rand 0.9.5",
  "reqwest",
  "reqwest_cookie_store",
+ "rust_xlsxwriter",
  "rustls",
  "serde",
  "serde_json",
@@ -3404,6 +3408,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust_xlsxwriter"
+version = "0.107.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aa9eb129d2e27b0ae98885cabe9e6389acfd98c31181294552828b0c6907a248"
+dependencies = [
+ "zip",
+]
+
+[[package]]
 name = "rustc-hash"
 version = "2.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3510,7 +3523,7 @@ dependencies = [
 
 [[package]]
 name = "rustman"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "engine",
  "serde",
@@ -3523,6 +3536,15 @@ dependencies = [
  "tauri-plugin-window-state",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "rustman-cli"
+version = "0.2.1"
+dependencies = [
+ "engine",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -5907,6 +5929,7 @@ checksum = "2818a6b0a5ec71ca380f55ac6af397b26bfdb8e3764115e2e628245e096a6611"
 dependencies = [
  "constant_time_eq",
  "crc32fast",
+ "flate2",
  "getrandom 0.4.4",
  "indexmap 2.15.0",
  "libc",
@@ -5915,6 +5938,7 @@ dependencies = [
  "typed-path",
  "windows-sys 0.101.0",
  "zeroize",
+ "zopfli",
 ]
 
 [[package]]
@@ -5928,6 +5952,18 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zopfli"
+version = "0.8.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aaf7fc5d30c28483d93805c4a5e12b05bbb52407fa67c5f8bd552374cd01fb11"
+dependencies = [
+ "bumpalo",
+ "crc32fast",
+ "log",
+ "simd-adler32",
+]
 
 [[package]]
 name = "zvariant"

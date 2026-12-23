@@ -10,7 +10,7 @@ test: node_modules
 	npm test
 
 install: build
-	ditto target/release/bundle/macos/Rustman.app /Applications/Rustman.app
+	scripts/install-mac.sh
 
 clean:
 	cargo clean

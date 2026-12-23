@@ -26,7 +26,11 @@ export const api = {
   exportCollection: (collection: Collection, path: string) => call<void>("export_collection", { collection, path }),
   saveResponseBody: (id: string, path: string) => call<void>("save_response_body", { id, path }),
   checkUpdate: () => call<UpdateInfo>("check_update"),
+  saveTable: (path: string, data: { sheet?: object; csv?: string }) => call<number>("save_table", { path, sheet: data.sheet ?? null, csv: data.csv ?? null }),
+  hasSheaf: () => call<boolean>("has_sheaf"),
+  openSaved: (path: string) => call<void>("open_saved", { path }),
   installUpdate: () => call<void>("install_update"),
+  replaced: () => call<string | null>("replaced"),
   restart: () => call<void>("restart"),
   quit: () => call<void>("quit"),
 };

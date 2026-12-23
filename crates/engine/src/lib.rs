@@ -5,6 +5,9 @@ pub mod convert;
 pub mod store;
 pub mod grpc;
 pub mod http;
+pub mod installed;
+pub mod mock;
+pub mod sheet;
 pub mod ws;
 
 /// Streaming output (WebSocket frames, server-sent events) goes through this.

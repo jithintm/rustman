@@ -33,6 +33,9 @@ export async function mock(name: string, args: Record<string, any>): Promise<unk
     case "ws_run": for (let i = 0; i < 6; i++) { emit({ id: args.id, kind: i === 0 ? "open" : i % 3 === 1 ? "sent" : "message", event: "", data: i ? `{"tick":${i}}` : "", at: Date.now() }); await wait(200); } return new Promise(() => {});
     case "codegen": return `curl 'https://api.example.com/orders' # ${args.lang}`;
     case "import_text": case "import_file": return { format: "postman", request: null, collections: [make.collection("Imported")], environments: [], warnings: ["Scripts were not imported."] };
+    case "save_table": (window as unknown as { saved: unknown }).saved = args; return 0;
+    case "has_sheaf": return true;
+    case "replaced": return (window as { __replaced?: string }).__replaced ?? null;
     case "check_update": return { current: "0.2.0", latest: "0.2.0", newer: false, url: "" };
     default: return null;
   }

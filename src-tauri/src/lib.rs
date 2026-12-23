@@ -7,12 +7,15 @@ use std::{
 
 use engine::{Sink, convert, grpc, http::Http, model::*, store, ws};
 use tauri::{AppHandle, Emitter, Manager, State as Shared, menu::*};
+use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-#[derive(Default)]
 struct Core {
+    installed: engine::installed::Installed,
+    /// Files saved from a table, which are the only ones the UI may open.
+    saved: std::sync::Mutex<Vec<PathBuf>>,
     http: Http,
     running: Mutex<HashMap<String, CancellationToken>>,
     sockets: Mutex<HashMap<String, mpsc::UnboundedSender<String>>>,
@@ -20,6 +23,10 @@ struct Core {
     closing: AtomicBool,
 }
 impl Core {
+    fn new() -> Self {
+        let installed = engine::installed::Installed::new(std::env::current_exe().unwrap_or_default());
+        Self { installed, saved: Default::default(), http: Default::default(), running: Default::default(), sockets: Default::default(), saving: Default::default(), closing: Default::default() }
+    }
     fn start(&self, id: &str) -> CancellationToken {
         let token = CancellationToken::new();
         if let Some(old) = self.running.lock().unwrap().insert(id.into(), token.clone()) {
@@ -126,7 +133,7 @@ fn export_collection(collection: Collection, path: PathBuf) -> Result<(), String
 async fn check_update(app: AppHandle, core: Shared<'_, Core>) -> Result<UpdateInfo, String> {
     core.http.latest_release(&app.package_info().version.to_string()).await
 }
-/// Downloads and replaces the app. Only a file signed with the release key is accepted. The UI saves and restarts afterwards.
+/// Downloads and replaces the app while this copy keeps running. Only a file signed with the release key is accepted.
 #[tauri::command]
 async fn install_update(app: AppHandle) -> Result<(), String> {
     let failed = |e: tauri_plugin_updater::Error| format!("The update could not be installed ({e}).");
@@ -134,9 +141,51 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
     let update = update.ok_or("This release has no automatic update. Use View release in Settings.")?;
     update.download_and_install(|_, _| {}, || {}).await.map_err(failed)
 }
+/// The version on disk, when the app was replaced while running.
+#[tauri::command(async)]
+fn replaced(core: Shared<'_, Core>) -> Option<String> {
+    core.installed.replaced()
+}
+/// Tauri's own restart opens the new copy behind other windows, and before this one has closed.
 #[tauri::command]
-fn restart(app: AppHandle) {
+fn restart(app: AppHandle, core: Shared<'_, Core>) {
+    if let Some(bundle) = core.installed.bundle().filter(|_| cfg!(target_os = "macos")) {
+        let script = r#"while kill -0 "$1" 2>/dev/null; do sleep 0.1; done; if [ -n "$RUSTMAN_DATA_DIR" ]; then exec open -n --env "RUSTMAN_DATA_DIR=$RUSTMAN_DATA_DIR" "$2"; else exec open -n "$2"; fi"#;
+        let null = std::process::Stdio::null;
+        let next = std::process::Command::new("/bin/sh").args(["-c", script, "sh", &std::process::id().to_string()]).arg(bundle).stdin(null()).stdout(null()).stderr(null()).spawn();
+        if next.is_ok() {
+            return app.exit(0);
+        }
+    }
     app.restart();
+}
+/// Files this session wrote. Only these can be opened from the UI.
+#[tauri::command(async)]
+fn save_table(core: Shared<'_, Core>, path: PathBuf, sheet: Option<engine::sheet::Sheet>, csv: Option<String>) -> Result<usize, String> {
+    let cut = match (sheet, csv) {
+        (Some(sheet), _) => engine::sheet::save_xlsx(&sheet, &path)?,
+        // Excel only reads a CSV file as UTF-8 when it starts with this mark.
+        (None, Some(text)) => std::fs::write(&path, format!("\u{feff}{text}")).map(|_| 0).map_err(|e| e.to_string())?,
+        _ => return Err("There is nothing to save.".into()),
+    };
+    core.saved.lock().unwrap().push(path);
+    Ok(cut)
+}
+fn sheaf() -> Option<PathBuf> {
+    let app = PathBuf::from("/Applications/Sheaf.app");
+    app.exists().then_some(app)
+}
+#[tauri::command]
+fn has_sheaf() -> bool {
+    sheaf().is_some()
+}
+/// Opens in Sheaf when it is installed, or else in the usual app for the file.
+#[tauri::command]
+fn open_saved(app: AppHandle, core: Shared<'_, Core>, path: PathBuf) -> Result<(), String> {
+    if !core.saved.lock().unwrap().contains(&path) {
+        return Err("Only a file saved from Rustman can be opened.".into());
+    }
+    app.opener().open_path(path.to_string_lossy(), sheaf().map(|p| p.to_string_lossy().into_owned())).map_err(|e| e.to_string())
 }
 /// The UI calls this after it has saved, in answer to the "quit" event.
 #[tauri::command]
@@ -200,7 +249,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        .manage(Core::default())
+        .manage(Core::new())
         .menu(menu)
         .on_menu_event(|app, event| {
             let _ = app.emit("menu", event.id().as_ref());
@@ -216,7 +265,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_state, save_state, http_send, save_response_body, cancel, clear_cookies, grpc_describe, grpc_call,
-            ws_run, ws_send, codegen, import_text, import_file, export_collection, check_update, install_update, restart, quit
+            ws_run, ws_send, codegen, import_text, import_file, export_collection, check_update, install_update, replaced, restart, save_table, has_sheaf, open_saved, quit
         ])
         .run(tauri::generate_context!())
         .expect("could not start Rustman");

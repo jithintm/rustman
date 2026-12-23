@@ -1,5 +1,5 @@
 .root { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; }
-.header { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; padding: 8px 12px; }
+.header { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 50px; padding: 12px 12px 8px 16px; }
 .statusText { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .stat { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-secondary); border-radius: 4px; }
 .muted { font-size: 12px; color: var(--text-muted); }
@@ -10,20 +10,20 @@
 
 /* The floor keeps content usable in a very short pane; the pane scrolls instead of clipping. */
 .tabs { display: flex; flex: 1 0 200px; flex-direction: column; min-width: 0; height: 0; }
-.tabBar { display: flex; flex: none; min-width: 0; padding: 0 12px 8px; }
-.tabs .panel { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; margin: 0; border-top: 1px solid var(--border); color: var(--foreground); font-size: 13px; }
+.tabBar { display: flex; flex: none; min-width: 0; padding: 0 16px 14px; }
+.tabs .panel { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; margin: 0; color: var(--foreground); font-size: 13px; }
 .count, .failCount { margin-left: 6px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 .failCount { color: var(--danger); }
 
 .column { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.fill { flex: 1; min-height: 80px; }
+.fill { flex: 1; min-height: 80px; margin: 0 16px 16px; overflow: hidden; border: 1px solid var(--card-edge); border-radius: 14px; background: var(--card); }
 .scroll { flex: 1; min-height: 0; overflow: auto; }
-.toolbar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 12px; }
-.input { flex: 1 1 120px; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: inherit; font-family: var(--font-body); font-size: 12px; }
+.toolbar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 16px 12px; }
+.input { flex: 1 1 120px; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 9px; background: var(--soft); color: var(--foreground); font-family: var(--font-body); font-size: 13px; }
 input.input:global(.mono) { font-family: var(--font-mono); }
-.input:focus-visible, .composer textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.input:focus-visible, .composer textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
 .input[aria-invalid="true"] { border-color: var(--danger); }
-.banner { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 12px 0; padding: 6px 8px 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-muted); font-size: 12px; }
+.banner { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 16px 12px; padding: 7px 8px 7px 14px; border-radius: 10px; background: var(--soft); font-size: 12px; }
 .image { display: grid; height: 100%; place-items: center; overflow: auto; padding: 12px; background: var(--surface-muted); }
 .image img { max-width: 100%; max-height: 100%; object-fit: contain; }
 /* Pages assume a light canvas, whatever the app theme is. */
@@ -41,26 +41,26 @@ input.input:global(.mono) { font-family: var(--font-mono); }
 .link:hover { text-decoration: underline; }
 .link:focus-visible, .value:focus-visible, .stat:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-.table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.table th, .table td { height: 28px; padding: 4px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-.table th { width: 34%; font-weight: 500; font-size: 12px; color: var(--text-secondary); user-select: text; -webkit-user-select: text; }
+.table { width: calc(100% - 32px); margin: 0 16px 16px; overflow: hidden; border-collapse: separate; border-spacing: 0; table-layout: fixed; border: 1px solid var(--card-edge); border-radius: 14px; background: var(--card); }
+.table th, .table td { height: 40px; padding: 10px 16px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.table th { width: 36%; font-weight: 500; font-size: 13px; color: var(--text-secondary); user-select: text; -webkit-user-select: text; }
 .value { display: flex; width: 100%; gap: 8px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: left; cursor: copy; }
 .value:hover { background: var(--hover); }
 .value span { min-width: 0; overflow-wrap: anywhere; }
 .value em { flex: none; margin-left: auto; font: 11px var(--font-body); color: var(--text-muted); }
-.heading { margin: 0; padding: 12px 12px 4px; font-size: 12px; font-weight: 500; color: var(--text-muted); }
-.url { margin: 0; padding: 0 12px; overflow-wrap: anywhere; }
-.note { margin: 0; padding: 0 12px; font-size: 12px; color: var(--text-secondary); }
+.heading { margin: 0; padding: 4px 16px 8px; font-size: 13px; font-weight: 600; color: var(--foreground); }
+.url { margin: 0 16px 16px; padding: 10px 16px; overflow-wrap: anywhere; border: 1px solid var(--card-edge); border-radius: 14px; background: var(--card); }
+.note { margin: 0; padding: 0 16px 14px; font-size: 12px; color: var(--text-secondary); }
 
-.list { margin: 0; padding: 0; list-style: none; }
-.test { display: grid; grid-template-columns: 16px 48px 1fr; gap: 8px; align-items: start; min-height: 30px; padding: 6px 12px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.list { margin: 0 16px 16px; padding: 0; overflow: hidden; list-style: none; border: 1px solid var(--card-edge); border-radius: 14px; background: var(--card); }
+.test { display: grid; grid-template-columns: 16px 48px 1fr; gap: 10px; align-items: start; min-height: 40px; padding: 10px 16px; overflow-wrap: anywhere; }
 .test strong { font-weight: 500; font-size: 12px; }
 .test svg, .test strong { color: var(--success); }
 .test[data-pass="false"] :is(svg, strong) { color: var(--danger); }
 .test small { display: block; font-size: 12px; color: var(--text-secondary); }
 
-.messages { flex: 0 1 auto; min-height: 56px; max-height: 30%; margin: 0; padding: 4px 8px; overflow: auto; border-bottom: 1px solid var(--border); list-style: none; }
-.messages button { display: flex; width: 100%; height: 28px; align-items: center; gap: 8px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: inherit; text-align: left; cursor: pointer; }
+.messages { flex: 0 1 auto; min-height: 56px; max-height: 30%; margin: 0 16px 12px; padding: 4px; overflow: auto; list-style: none; border: 1px solid var(--card-edge); border-radius: 14px; background: var(--card); }
+.messages button { display: flex; width: 100%; height: 32px; align-items: center; gap: 8px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: inherit; text-align: left; cursor: pointer; }
 .messages button:hover { background: var(--hover); }
 .messages button[aria-current="true"] { background: var(--selected); }
 .messages button:focus-visible, .event > button:focus-visible, .log:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -69,8 +69,8 @@ input.input:global(.mono) { font-family: var(--font-mono); }
 
 .log { display: flex; flex: 1; flex-direction: column; min-height: 56px; overflow: auto; }
 .log > ul { flex: none; }
-.event { content-visibility: auto; contain-intrinsic-size: auto 28px; border-bottom: 1px solid var(--border); }
-.event > button { display: flex; width: 100%; height: 28px; align-items: center; gap: 8px; padding: 0 12px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.event { content-visibility: auto; contain-intrinsic-size: auto 38px; }
+.event > button { display: flex; width: 100%; height: 38px; align-items: center; gap: 10px; padding: 0 16px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
 .event > button:hover { background: var(--hover); }
 .event time { flex: none; color: var(--text-muted); }
 .event b { flex: 0 1 auto; max-width: 30%; overflow: hidden; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
@@ -79,10 +79,12 @@ input.input:global(.mono) { font-family: var(--font-mono); }
 .event[data-kind="sent"] .direction { color: var(--tone-sky); }
 .event[data-kind="message"] .direction { color: var(--tone-green); }
 .event[data-kind="error"] :is(.direction, button > span:last-child) { color: var(--danger); }
-.detail { display: flex; align-items: flex-start; gap: 4px; padding: 0 8px 8px 34px; }
-.detail pre { flex: 1; min-width: 0; max-height: 240px; margin: 0; overflow: auto; padding: 8px; border-radius: 6px; background: var(--surface-muted); }
+.detail { display: flex; align-items: flex-start; gap: 4px; padding: 0 10px 10px 42px; }
+.detail pre { flex: 1; min-width: 0; max-height: 240px; margin: 0; overflow: auto; padding: 10px 12px; border-radius: 9px; background: var(--soft); }
 .log[data-wrap="true"] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.composer { display: flex; flex: none; align-items: flex-end; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); }
-.composer textarea { flex: 1; min-width: 0; resize: none; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; }
+.composer { display: flex; flex: none; align-items: flex-end; gap: 8px; padding: 0 16px 16px; }
+.composer textarea { flex: 1; min-width: 0; resize: none; padding: 8px 12px; border: 1px solid transparent; border-radius: 9px; background: var(--soft); color: var(--foreground); }
 .composer textarea:disabled { background: var(--surface-muted); }
+.table tr:first-child > * { border-top: 0; }
+.test + .test, .event + .event { border-top: 1px solid var(--line); }

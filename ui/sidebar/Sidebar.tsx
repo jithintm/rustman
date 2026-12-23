@@ -4,7 +4,7 @@ import { command } from "@/App";
 import { Button } from "@/components/arc/button/button";
 import { Icon } from "@/components/arc/lib/icons";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
-import { setActiveEnv, setDialog, useStore } from "@/store";
+import { restart, setActiveEnv, setDialog, useStore } from "@/store";
 import { HistoryList } from "./History";
 import { IconButton } from "./IconButton";
 import { useMenu, type OpenMenu } from "./Menu";
@@ -32,6 +32,7 @@ function EnvPicker({ openMenu }: { openMenu: OpenMenu }) {
 /** Memoised: the app renders on every keystroke, and the tree can hold thousands of rows. */
 export const Sidebar = memo(function Sidebar() {
   const open = useStore((s) => s.settings.sidebarOpen);
+  const ready = useStore((s) => !!s.update?.ready), version = useStore((s) => s.update?.version);
   const [view, setView] = useState("collections"), [find, setFind] = useState(""), [past, setPast] = useState("");
   const [menu, openMenu] = useMenu();
   return (
@@ -46,6 +47,7 @@ export const Sidebar = memo(function Sidebar() {
         <SegmentedControl fullWidth label="Sidebar view" value={view} onValueChange={setView} options={[{ value: "collections", label: "Collections" }, { value: "history", label: "History" }]} />
       </div>
       {view === "collections" ? <Tree query={find} setQuery={setFind} openMenu={openMenu} /> : <HistoryList query={past} setQuery={setPast} />}
+      {ready && <div className={styles.update} role="status"><span>Update ready{version && <small>{version}</small>}</span><button type="button" onClick={() => void restart()}>Restart</button></div>}
       <div className={styles.footer}>
         <Button size="sm" variant="ghost" onClick={() => command("settings")}><Icon icon={Settings01Icon} /> Settings</Button>
         <IconButton label="Themes" icon={PaintBoardIcon} onClick={() => command("themes")} />

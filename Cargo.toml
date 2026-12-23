@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/engine", "src-tauri"]
+members = ["crates/engine", "crates/cli", "src-tauri"]
 resolver = "3"
 
 [profile.release]

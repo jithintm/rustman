@@ -4,7 +4,7 @@ import { Kbd } from "@/components/arc/kbd/kbd";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Switch } from "@/components/arc/switch/switch";
 import { api, openLink } from "@/api";
-import { installUpdate, patchSettings, setDialog, useStore } from "@/store";
+import { installUpdate, patchSettings, restart, setDialog, useStore } from "@/store";
 import { findLook } from "@/theme/theme";
 import type { Settings, UpdateInfo } from "@/types";
 import s from "./dialogs.module.css";
@@ -20,6 +20,7 @@ const SHORTCUTS: [string, string][] = [
 export function SettingsDialog() {
   const settings = useStore((st) => st.settings);
   const [update, setUpdate] = useState<UpdateInfo | string | null>(null), [checking, setChecking] = useState(false);
+  const pending = useStore((st) => st.update);
   const [cookies, setCookies] = useState("");
   const check = async () => {
     setChecking(true);
@@ -33,17 +34,20 @@ export function SettingsDialog() {
           <h3>Appearance</h3>
           <div className={s.field}><span>Theme</span><span className={s.inline}><span className={s.muted}>{findLook(settings.look, settings.looks).name}</span><Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "themes" })}>Change theme</Button></span></div>
           <div className={s.field}><span>Response layout</span><SegmentedControl label="Response layout" value={settings.layout} onValueChange={(layout) => patchSettings({ layout: layout as Settings["layout"] })} options={[{ value: "side", label: "Side by side" }, { value: "stacked", label: "Stacked" }]} /></div>
+          <div className={s.field}><span>Give more room to the side I am using</span><Switch aria-label="Give more room to the side I am using" checked={settings.follow} onCheckedChange={(follow) => patchSettings({ follow })} /></div>
           <div className={s.field}><span>Wrap long lines</span><Switch aria-label="Wrap long lines" checked={settings.wrap} onCheckedChange={(wrap) => patchSettings({ wrap })} /></div>
         </section>
         <section className={s.section} aria-label="Updates">
           <h3>Updates</h3>
-          <div className={s.field}><span>Check for updates automatically</span><Switch aria-label="Check for updates automatically" checked={settings.checkUpdates} onCheckedChange={(checkUpdates) => patchSettings({ checkUpdates })} /></div>
+          <div className={s.field}><span>Install updates automatically<br /><span className={s.muted}>They install while you work and start the next time Rustman opens.</span></span><Switch aria-label="Install updates automatically" checked={settings.checkUpdates} onCheckedChange={(checkUpdates) => patchSettings({ checkUpdates })} /></div>
           <div className={s.field}>
             <p className={`${s.grow} ${typeof update === "string" ? s.warn : s.muted}`} role="status">
-              {update === null ? "" : typeof update === "string" ? `Could not check for updates. ${update}` : update.newer ? `Version ${update.latest} is available. You have ${update.current}.` : `You have the latest version, ${update.current}.`}
+              {pending ? (pending.ready ? `${pending.version ? `Version ${pending.version}` : "A new version"} is installed. Restart to use it.` : `Installing version ${pending.version}. You can keep working.`) : update === null ? "" : typeof update === "string" ? update : update.newer ? `Version ${update.latest} is available. You have ${update.current}.` : `You have the latest version, ${update.current}.`}
             </p>
-            {typeof update === "object" && update?.newer && <><Button size="sm" variant="ghost" onClick={() => void openLink(update.url)}>View release</Button><Button size="sm" onClick={() => { setDialog(null); void installUpdate(update.latest); }}>Update and restart</Button></>}
-            <Button size="sm" variant="secondary" loading={checking} onClick={() => void check()}>Check now</Button>
+            {pending ? <Button size="sm" loading={!pending.ready} onClick={() => { setDialog(null); void restart(); }}>Restart</Button> : <>
+              {typeof update === "object" && update?.newer && <><Button size="sm" variant="ghost" onClick={() => void openLink(update.url)}>View release</Button><Button size="sm" onClick={() => void installUpdate(update.latest).catch((e) => setUpdate(String(e)))}>Install</Button></>}
+              <Button size="sm" variant="secondary" loading={checking} onClick={() => void check()}>Check now</Button>
+            </>}
           </div>
         </section>
         <section className={s.section} aria-label="Data">

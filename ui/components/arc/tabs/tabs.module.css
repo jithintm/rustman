@@ -38,3 +38,10 @@
   :root .trigger { min-height: 44px; min-width: 44px; }
   :root .listShell .scrollButton { width: 44px; }
 }
+
+/* Rustman: no outline around the track, and the chosen tab is a soft raised pill. */
+:root .listShell { border: 0; border-radius: 10px; }
+:root .list { padding: 3px; }
+:root .trigger { border-radius: 8px; }
+:root .trigger[data-state="active"] { color: var(--foreground); }
+:root .selection { border: 0; background: var(--lift); box-shadow: 0 1px 2px rgb(0 0 0 / .1); }
