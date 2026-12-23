@@ -22,6 +22,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
+          components: rustfmt
+      # The code generation tests check their output with gofmt and rustfmt.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
       - run: npm ci
       - run: npm test
       - run: npx tauri build --target universal-apple-darwin --config src-tauri/tauri.release.json
