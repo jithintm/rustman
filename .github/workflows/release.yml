@@ -1,12 +1,13 @@
 name: Release
 
+# To publish: raise the version as the README says, commit, then push a tag such as v0.2.1.
 on:
   push:
     tags:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   macos:
@@ -23,12 +24,22 @@ jobs:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
       - run: npm ci
       - run: npm test
-      - run: npx tauri build --target universal-apple-darwin
-      - run: ditto -c -k --keepParent target/universal-apple-darwin/release/bundle/macos/Rustman.app Rustman-macos-universal.zip
-      - uses: softprops/action-gh-release@v2
+      - run: npx tauri build --target universal-apple-darwin --config src-tauri/tauri.release.json
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+      - run: |
+          mkdir out
+          cd target/universal-apple-darwin/release/bundle/macos
+          ditto -c -k --keepParent Rustman.app "$GITHUB_WORKSPACE/out/Rustman-macos-universal.zip"
+          cp Rustman.app.tar.gz "$GITHUB_WORKSPACE/out/"
+          cd "$GITHUB_WORKSPACE"
+          node scripts/latest.mjs "$GITHUB_REF_NAME" target/universal-apple-darwin/release/bundle/macos/Rustman.app.tar.gz.sig
+          mv latest.json out/
+      - uses: actions/upload-artifact@v4
         with:
-          files: Rustman-macos-universal.zip
-          generate_release_notes: true
+          name: macos
+          path: out/*
 
   linux:
     name: Linux (x86_64)
@@ -44,6 +55,23 @@ jobs:
       - run: npm ci
       - run: npx tauri build --bundles deb
       - run: cp target/release/bundle/deb/*.deb rustman-linux-x86_64.deb
-      - uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          files: rustman-linux-x86_64.deb
+          name: linux
+          path: rustman-linux-x86_64.deb
+
+  # One step, so nobody is offered a release whose files are still missing. A Linux failure does not hold back macOS.
+  publish:
+    needs: [macos, linux]
+    if: ${{ !cancelled() && needs.macos.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "Rustman ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

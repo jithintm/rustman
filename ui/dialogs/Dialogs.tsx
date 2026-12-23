@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { api } from "@/api";
-import { notify, useStore } from "@/store";
+import { installUpdate, notify, useStore } from "@/store";
 import { CodeDialog } from "./CodeDialog";
 import { CollectionDialog } from "./CollectionDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -22,7 +22,7 @@ export function Dialogs() {
     const timer = setTimeout(() => {
       checked = true;
       if (!useStore.getState().settings.checkUpdates) return;
-      api.checkUpdate().then((u) => u.newer && notify(`Version ${u.latest} is available`, "Open Settings and press Check now for the download link."), () => {});
+      api.checkUpdate().then((u) => u.newer && notify(`Version ${u.latest} is available`, `You have ${u.current}.`, undefined, { label: "Update and restart", run: () => void installUpdate(u.latest) }), () => {});
     }, 5000);
     return () => clearTimeout(timer);
   }, []);

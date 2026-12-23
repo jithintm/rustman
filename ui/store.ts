@@ -8,7 +8,7 @@ import * as tree from "./lib/tree";
 import { scope, toVars } from "./lib/vars";
 import type { AppData, Collection, DialogState, Environment, HistoryEntry, Item, Request, Run, Session, Settings, StreamEvent, Tab } from "./types";
 
-export interface Notice { title: string; description?: string; undo?: () => void }
+export interface Notice { title: string; description?: string; undo?: () => void; action?: { label: string; run: () => void } }
 interface Store {
   loaded: boolean; notices: Notice[];
   collections: Collection[]; environments: Environment[]; activeEnvId: string | null; history: HistoryEntry[]; settings: Settings;
@@ -50,6 +50,19 @@ export async function quit() {
   warned = true;
   notify("Your changes could not be saved", `${failed} Quit again to close without saving.`);
 }
+let updating = false;
+/** Replaces the app, saves, then restarts into the new version. */
+export async function installUpdate(version: string) {
+  if (updating) return;
+  updating = true;
+  notify(`Downloading version ${version}`, "Rustman restarts when it is ready. You can keep working.");
+  try {
+    await api.installUpdate();
+    if (await flush()) notify(`Version ${version} is installed`, "Your last changes could not be saved, so Rustman did not restart.", undefined, { label: "Restart anyway", run: () => void api.restart() });
+    else await api.restart();
+  } catch (e) { notify("Rustman was not updated", String(e)); }
+  updating = false;
+}
 /** A damaged theme must not stop the app from drawing. */
 function readSettings(saved: unknown): Settings {
   const all = { ...make.settings(), ...(saved ?? {}) } as Settings;
@@ -79,7 +92,7 @@ export async function load() {
 
 // ---------- small helpers ----------
 /** An undo stays until it is used or times out. Any other notice only replaces its own kind. */
-export const notify = (title: string, description?: string, undo?: () => void) => set((s) => ({ notices: [...s.notices.filter((n) => n.undo), { title, description, undo }].slice(-4) }));
+export const notify = (title: string, description?: string, undo?: () => void, action?: Notice["action"]) => set((s) => ({ notices: [...s.notices.filter((n) => n.undo), { title, description, undo, action }].slice(-4) }));
 export const dismiss = (notice: Notice) => set((s) => ({ notices: s.notices.filter((n) => n !== notice) }));
 export const setDialog = (dialog: DialogState) => set({ dialog });
 export const setPalette = (palette: boolean) => set({ palette });

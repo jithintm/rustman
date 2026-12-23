@@ -7,6 +7,7 @@ use std::{
 
 use engine::{Sink, convert, grpc, http::Http, model::*, store, ws};
 use tauri::{AppHandle, Emitter, Manager, State as Shared, menu::*};
+use tauri_plugin_updater::UpdaterExt;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
@@ -125,6 +126,18 @@ fn export_collection(collection: Collection, path: PathBuf) -> Result<(), String
 async fn check_update(app: AppHandle, core: Shared<'_, Core>) -> Result<UpdateInfo, String> {
     core.http.latest_release(&app.package_info().version.to_string()).await
 }
+/// Downloads and replaces the app. Only a file signed with the release key is accepted. The UI saves and restarts afterwards.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    let failed = |e: tauri_plugin_updater::Error| format!("The update could not be installed ({e}).");
+    let update = app.updater().map_err(failed)?.check().await.map_err(failed)?;
+    let update = update.ok_or("This release has no automatic update. Use View release in Settings.")?;
+    update.download_and_install(|_, _| {}, || {}).await.map_err(failed)
+}
+#[tauri::command]
+fn restart(app: AppHandle) {
+    app.restart();
+}
 /// The UI calls this after it has saved, in answer to the "quit" event.
 #[tauri::command]
 fn quit(app: AppHandle) {
@@ -185,6 +198,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(Core::default())
         .menu(menu)
@@ -202,7 +216,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_state, save_state, http_send, save_response_body, cancel, clear_cookies, grpc_describe, grpc_call,
-            ws_run, ws_send, codegen, import_text, import_file, export_collection, check_update, quit
+            ws_run, ws_send, codegen, import_text, import_file, export_collection, check_update, install_update, restart, quit
         ])
         .run(tauri::generate_context!())
         .expect("could not start Rustman");

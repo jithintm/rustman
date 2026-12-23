@@ -4,7 +4,7 @@ import { Kbd } from "@/components/arc/kbd/kbd";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Switch } from "@/components/arc/switch/switch";
 import { api, openLink } from "@/api";
-import { patchSettings, setDialog, useStore } from "@/store";
+import { installUpdate, patchSettings, setDialog, useStore } from "@/store";
 import { findLook } from "@/theme/theme";
 import type { Settings, UpdateInfo } from "@/types";
 import s from "./dialogs.module.css";
@@ -42,7 +42,7 @@ export function SettingsDialog() {
             <p className={`${s.grow} ${typeof update === "string" ? s.warn : s.muted}`} role="status">
               {update === null ? "" : typeof update === "string" ? `Could not check for updates. ${update}` : update.newer ? `Version ${update.latest} is available. You have ${update.current}.` : `You have the latest version, ${update.current}.`}
             </p>
-            {typeof update === "object" && update?.newer && <Button size="sm" onClick={() => void openLink(update.url)}>View release</Button>}
+            {typeof update === "object" && update?.newer && <><Button size="sm" variant="ghost" onClick={() => void openLink(update.url)}>View release</Button><Button size="sm" onClick={() => { setDialog(null); void installUpdate(update.latest); }}>Update and restart</Button></>}
             <Button size="sm" variant="secondary" loading={checking} onClick={() => void check()}>Check now</Button>
           </div>
         </section>

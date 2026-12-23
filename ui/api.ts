@@ -26,6 +26,8 @@ export const api = {
   exportCollection: (collection: Collection, path: string) => call<void>("export_collection", { collection, path }),
   saveResponseBody: (id: string, path: string) => call<void>("save_response_body", { id, path }),
   checkUpdate: () => call<UpdateInfo>("check_update"),
+  installUpdate: () => call<void>("install_update"),
+  restart: () => call<void>("restart"),
   quit: () => call<void>("quit"),
 };
 export async function pickFiles(multiple = false, extensions?: string[]): Promise<string[]> {

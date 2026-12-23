@@ -18,6 +18,12 @@
       "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZCNjg4QzFFNDZDQ0ZGODUKUldTRi84eEdIb3hvKytIMDdLSmI3Y01RY3Bvb3hKcC9kTXRkVjRPcWp1M0xtQms5WEVjdzFXQjkK",
+      "endpoints": ["https://github.com/jithintm/rustman/releases/latest/download/latest.json"]
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["app"],

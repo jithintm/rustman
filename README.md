@@ -39,6 +39,14 @@ Secrets are masked in the app, but they are **not encrypted** in that file. Expo
 
 The app only contacts the servers you send requests to, and GitHub to check for updates, which you can turn off in Settings.
 
+## Installing
+
+Download `Rustman-macos-universal.zip` from the [latest release](https://github.com/jithintm/rustman/releases/latest), unzip it and move Rustman to Applications. It needs macOS 13.3 or newer. The app is not notarized by Apple, so the first time macOS blocks it: open System Settings, then Privacy & Security, and choose Open Anyway.
+
+Rustman checks for a new release when it starts. **Update and restart** downloads it, checks its signature and installs it.
+
+The Linux package is built automatically and is untested. It does not update itself.
+
 ## Building
 
 Needs macOS 13.3 or newer, [Rust](https://rustup.rs) and Node 24.
@@ -57,6 +65,10 @@ make test     # interface and engine tests
 | `crates/engine` | Requests, imports, code generation and storage, in plain Rust |
 | `src-tauri` | The [Tauri](https://tauri.app) shell: window, menu and commands |
 | `ui` | The React interface, built with [uiarc](https://uiarc.dev) components |
+
+### Publishing a release
+
+Raise the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `crates/engine/Cargo.toml`, commit, then push a tag such as `v0.2.1`. GitHub builds, signs and publishes it. Signing uses the `TAURI_SIGNING_PRIVATE_KEY` repository secret.
 
 ## Roadmap
 

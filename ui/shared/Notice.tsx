@@ -15,6 +15,7 @@ function Item({ notice }: { notice: Data }) {
     <div className={styles.notice}>
       <div><strong>{notice.title}</strong>{notice.description && <p className="selectable">{notice.description}</p>}</div>
       {notice.undo && <Button size="sm" variant="secondary" onClick={() => { dismiss(notice); notice.undo!(); }}>Undo</Button>}
+      {notice.action && <Button size="sm" onClick={() => { dismiss(notice); notice.action!.run(); }}>{notice.action.label}</Button>}
       <Button size="sm" variant="ghost" iconOnly aria-label="Dismiss" onClick={() => dismiss(notice)}><Icon icon={Cancel01Icon} size={14} /></Button>
     </div>
   );
