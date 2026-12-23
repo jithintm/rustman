@@ -51,7 +51,13 @@ The app only contacts the servers you send requests to, and GitHub to check for 
 
 ## Installing
 
-Download `Yonder-macos-universal.zip` from the [latest release](https://github.com/jithintm/yonder/releases/latest), unzip it and move Yonder to Applications. It needs macOS 13.3 or newer. The app is not notarized by Apple, so the first time macOS blocks it: open System Settings, then Privacy & Security, and choose Open Anyway.
+Paste this in Terminal. It installs the latest version, and running it again updates the one you have:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jithintm/yonder/main/install.sh | sh
+```
+
+Or download `Yonder-macos-universal.zip` from the [latest release](https://github.com/jithintm/yonder/releases/latest), unzip it and move Yonder to Applications. It needs macOS 13.3 or newer. The app is not notarized by Apple, so the first time macOS blocks it: open System Settings, then Privacy & Security, and choose Open Anyway.
 
 Yonder looks for a new release when it starts and every six hours. It downloads it, checks its signature and installs it while you work, then shows **Update ready** in the sidebar. **Restart** brings your tabs back in the new version. You can turn this off in Settings.
 
@@ -85,7 +91,13 @@ Raise the version in `src-tauri/tauri.conf.json`, `package.json` and the three `
 
 `yonder-cli` serves an API from its description: OpenAPI 3, Swagger 2, Postman or Yonder collections, and `.proto` files.
 
-For macOS, download `yonder-cli-macos-universal.zip` from the latest release, or build it:
+Install it on macOS, in `~/.local/bin`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jithintm/yonder/main/install.sh | sh -s -- --cli
+```
+
+Or build it:
 
 ```sh
 cargo build --release -p yonder-cli
