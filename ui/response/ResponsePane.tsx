@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Cancel01Icon, Copy01Icon, Download01Icon, TextWrapIcon } from "@hugeicons/core-free-icons";
+import { Bookmark02Icon, BookmarkCheck01Icon, Cancel01Icon, Copy01Icon, Download01Icon, TextWrapIcon } from "@hugeicons/core-free-icons";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { Icon } from "@/components/arc/lib/icons";
@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/arc/tabs/
 import { Tooltip } from "@/components/arc/tooltip/tooltip";
 import { diff } from "@/lib/diff";
 import { bytes, duration, statusTone } from "@/lib/format";
-import { cancel, hideResponse, patchSettings, patchTab, send, useStore } from "@/store";
+import { cancel, hideResponse, keepResponse, patchSettings, patchTab, send, useStore } from "@/store";
 import type { ResponseTab, Run, Tab } from "@/types";
 import { Body } from "./Body";
 import { Changes } from "./Changes";
@@ -42,6 +42,7 @@ const LABEL: Record<ResponseTab, string> = { body: "Body", headers: "Headers", t
 
 export function ResponsePane({ tab }: { tab: Tab }) {
   const run = useStore((st) => st.runs[tab.id]), wrap = useStore((st) => st.settings.wrap);
+  const saved = useStore((st) => !!run && st.history.some((h) => h.id === run.id && h.saved));
   const protocol = tab.request.protocol;
   const base = useStore((st) => st.baselines[tab.id]), now = run?.http && !run.http.isBinary ? run.http : null, comparing = !!base && !!now && base.http !== now;
   // Large bodies are only compared once the tab is opened.
@@ -108,6 +109,7 @@ export function ResponsePane({ tab }: { tab: Tab }) {
         <div className={s.actions}>
           {live && <Button size="sm" variant="secondary" onClick={() => cancel(tab.id)}>{protocol === "websocket" ? "Disconnect" : "Stop"}</Button>}
           {!live && !http && !grpc && <Button size="sm" variant="secondary" onClick={() => void send(tab.id)}>Reconnect</Button>}
+          {!live && run.entry && <Action label={saved ? "Saved in History. Click to undo" : "Save response"} icon={saved ? BookmarkCheck01Icon : Bookmark02Icon} aria-pressed={saved} onClick={() => void keepResponse(tab.id)} />}
           {http && !http.isBinary && <Action label={http.truncated ? "Copy the shown part of the body" : "Copy body"} icon={Copy01Icon} onClick={() => void copy(http.body, http.truncated ? "Copied the shown part of the body" : "Copied body")} />}
           {grpc && <Action label="Copy messages" icon={Copy01Icon} disabled={!grpc.messages.length} onClick={() => void copy(grpc.messages.join("\n"), "Copied messages")} />}
           {http && <Action label="Save body to file" icon={Download01Icon} onClick={() => void saveBody(http)} />}

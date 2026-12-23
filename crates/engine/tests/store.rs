@@ -74,6 +74,33 @@ fn history_is_capped_to_the_newest() {
 }
 
 #[test]
+fn saved_entries_outlive_the_cap() {
+    let tmp = tempfile::tempdir().unwrap();
+    let entry = |at| HistoryEntry { id: format!("{at}"), at, saved: at < 2, ..Default::default() };
+    let state = State { history: (0..600).rev().map(entry).collect(), ..Default::default() };
+    store::save(tmp.path(), &state).unwrap();
+    let history = store::load(tmp.path()).unwrap().state.history;
+    assert_eq!((history.len(), history[497].at, history[498].at, history[499].at), (500, 102, 1, 0));
+}
+
+#[test]
+fn a_response_is_kept_privately_and_dropped() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let response = serde_json::json!({"http": {"body": "{}"}});
+    store::keep_response(dir, "a-1", &response).unwrap();
+    assert_eq!(store::kept_response(dir, "a-1").unwrap(), response);
+    assert_eq!((mode(&dir.join("responses")), mode(&dir.join("responses/a-1.json"))), (0o700, 0o600));
+    fs::write(store::kept_body(dir, "a-1").unwrap(), "all").unwrap();
+    store::drop_response(dir, "a-1").unwrap();
+    store::drop_response(dir, "a-1").unwrap();
+    assert!(files(&dir.join("responses")).is_empty());
+    for id in ["", "../state", "a/b", "a.b"] {
+        assert!(store::kept_body(dir, id).is_err() && store::drop_response(dir, id).is_err(), "{id}");
+    }
+}
+
+#[test]
 fn damaged_and_newer_files_are_set_aside() {
     for bad in [&b"{\"version\": 2, \"collec"[..], b"{\"version\": 9}", b"[1]", b"{}", b"\xff\xfe", b"{\"version\": 2, \"history\": 4}"] {
         let tmp = tempfile::tempdir().unwrap();

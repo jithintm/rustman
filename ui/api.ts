@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { AppData, Collection, GrpcResponse, GrpcService, HttpResponse, ImportResult, Request, StreamEvent, UpdateInfo } from "@/types";
+import type { AppData, Collection, GrpcResponse, GrpcService, HttpResponse, ImportResult, KeptRun, Request, StreamEvent, UpdateInfo } from "@/types";
 import { mock } from "./mock";
 
 export type Vars = Record<string, string>;
@@ -25,6 +25,9 @@ export const api = {
   importFile: (path: string) => call<ImportResult>("import_file", { path }),
   exportCollection: (collection: Collection, path: string) => call<void>("export_collection", { collection, path }),
   saveResponseBody: (id: string, path: string) => call<void>("save_response_body", { id, path }),
+  keepResponse: (id: string, response: KeptRun, body: boolean) => call<void>("keep_response", { id, response, body }),
+  keptResponse: (id: string) => call<KeptRun>("kept_response", { id }),
+  dropResponse: (id: string) => call<void>("drop_response", { id }),
   checkUpdate: () => call<UpdateInfo>("check_update"),
   saveTable: (path: string, data: { sheet?: object; csv?: string }) => call<number>("save_table", { path, sheet: data.sheet ?? null, csv: data.csv ?? null }),
   /** The name of the spreadsheet app of ours that is installed. */ sheetApp: () => call<string | null>("sheet_app"),

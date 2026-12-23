@@ -65,6 +65,35 @@ pub fn save(dir: &Path, state: &State) -> Result<(), String> {
     write_atomic(&path, &json).map_err(fail)
 }
 
+/// Responses the user kept: one file each, so the state file, written after every edit, stays small.
+fn kept_path(dir: &Path, id: &str, ext: &str) -> Result<PathBuf, String> {
+    let plain = !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    plain.then(|| dir.join("responses").join(format!("{id}.{ext}"))).ok_or_else(|| "This is not a saved response.".into())
+}
+pub fn keep_response(dir: &Path, id: &str, response: &Value) -> Result<(), String> {
+    let path = kept_path(dir, id, "json")?;
+    let fail = |e: io::Error| format!("The response could not be saved ({e}).");
+    fs::DirBuilder::new().recursive(true).mode(0o700).create(path.parent().unwrap()).map_err(fail)?;
+    write_atomic(&path, &serde_json::to_vec(response).map_err(|e| e.to_string())?).map_err(fail)
+}
+pub fn kept_response(dir: &Path, id: &str) -> Result<Value, String> {
+    let bytes = fs::read(kept_path(dir, id, "json")?).map_err(|e| format!("The saved response could not be read ({e})."))?;
+    serde_json::from_slice(&bytes).map_err(|e| format!("The saved response is damaged ({e})."))
+}
+/// Where the complete body goes, when the UI only has a part of it.
+pub fn kept_body(dir: &Path, id: &str) -> Result<PathBuf, String> {
+    kept_path(dir, id, "body")
+}
+pub fn drop_response(dir: &Path, id: &str) -> Result<(), String> {
+    for ext in ["json", "body"] {
+        match fs::remove_file(kept_path(dir, id, ext)?) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(format!("The saved response could not be deleted ({e}).")),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let tmp = path.with_extension(format!("tmp-{}", new_id()));
     let result = (|| {
@@ -90,8 +119,8 @@ fn capped(state: &State) -> Cow<'_, State> {
         return Cow::Borrowed(state);
     }
     let mut keep: Vec<usize> = (0..h.len()).collect();
-    keep.sort_by_key(|&i| std::cmp::Reverse(h[i].at));
-    keep.truncate(HISTORY_CAP);
+    keep.sort_by_key(|&i| (!h[i].saved, std::cmp::Reverse(h[i].at)));
+    keep.truncate(HISTORY_CAP.max(h.iter().filter(|e| e.saved).count()));
     keep.sort_unstable();
     let mut out = state.clone();
     out.history = keep.into_iter().map(|i| h[i].clone()).collect();
@@ -317,6 +346,7 @@ fn migrate(v: &Value) -> (State, Vec<String>) {
             status: h["status"].as_u64().and_then(|s| s.try_into().ok()).unwrap_or(0),
             failed: false,
             elapsed_ms: h["elapsed_ms"].as_u64().unwrap_or(0),
+            saved: false,
         });
     }
     (state, skipped)

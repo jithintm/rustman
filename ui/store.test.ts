@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppData, HttpResponse, Request, StreamEvent } from "@/types";
 
 let stream: (e: StreamEvent) => void = () => {};
-const api = vi.hoisted(() => ({ loadState: vi.fn(), saveState: vi.fn(), httpSend: vi.fn(), grpcCall: vi.fn(), wsRun: vi.fn(), cancel: vi.fn(async () => {}), quit: vi.fn(), setIcon: vi.fn() }));
+const api = vi.hoisted(() => ({ loadState: vi.fn(), saveState: vi.fn(), httpSend: vi.fn(), grpcCall: vi.fn(), wsRun: vi.fn(), cancel: vi.fn(async () => {}), quit: vi.fn(), setIcon: vi.fn(), keepResponse: vi.fn(), keptResponse: vi.fn(), dropResponse: vi.fn() }));
 vi.mock("./api", () => ({ api, onStream: (fn: typeof stream) => { stream = fn; } }));
 
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -154,6 +154,22 @@ describe("sending", () => {
 });
 
 describe("history", () => {
+  it("keeps a response without credentials, and opens it with its request", async () => {
+    api.httpSend.mockImplementation(async (id: string) => ({ ...response('{"a":1}'), id, url: "https://x/?token=raw", requestHeaders: [["Authorization", "raw"], ["Accept", "a"]] }));
+    const t = open({ url: "https://x" }); await s.send(t); await s.keepResponse(t);
+    const [id, kept, body] = api.keepResponse.mock.calls[0];
+    expect(st().history[0]).toMatchObject({ id, saved: true }); expect(body).toBe(false);
+    expect(JSON.stringify(kept)).not.toContain("raw"); expect(kept.http.body).toBe('{"a":1}');
+    await s.send(t); s.clearHistory(); expect(st().history.map((h) => h.id)).toEqual([id]);
+    api.keptResponse.mockResolvedValue(kept); await s.openHistory(st().history[0]);
+    expect(st().runs[st().activeTabId!]).toMatchObject({ id, status: "done", http: { body: '{"a":1}' } });
+    s.removeHistory(id); expect(st().history).toEqual([]); undo(/Deleted saved/); expect(st().history[0]).toMatchObject({ id, saved: true });
+  });
+  it("does not mark a response that could not be written", async () => {
+    api.httpSend.mockResolvedValue({ ...response(), url: "https://x", requestHeaders: [] }); api.keepResponse.mockRejectedValue("disk full");
+    const t = open({ url: "https://x" }); await s.send(t); await s.keepResponse(t);
+    expect(st().history[0].saved).toBeFalsy(); expect(st().notices.at(-1)!.description).toBe("disk full");
+  });
   it("drops typed-in credentials but keeps references", async () => {
     api.httpSend.mockResolvedValue(response());
     await s.send(open({ url: "https://x", auth: { ...make.auth("bearer"), token: "raw" }, headers: [make.row("Authorization", "raw"), make.row("X-Api-Key", "{{key}}"), make.row("Accept", "a")] }));

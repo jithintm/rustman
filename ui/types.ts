@@ -24,7 +24,7 @@ export type FolderItem = Folder & { kind: "folder" };
 export type Item = FolderItem | RequestItem;
 export interface Collection { id: string; name: string; auth: Auth; variables: KeyValue[]; items: Item[] }
 export interface Environment { id: string; name: string; variables: KeyValue[] }
-export interface HistoryEntry { id: string; at: number; request: Request; status: number; failed: boolean; elapsedMs: number }
+export interface HistoryEntry { id: string; at: number; request: Request; status: number; failed: boolean; elapsedMs: number; /** Its response was kept, in a file of its own. */ saved?: boolean }
 
 export interface HttpResponse {
   id: string; status: number; statusText: string; httpVersion: string; url: string; headers: [string, string][]; requestHeaders: [string, string][];
@@ -52,7 +52,10 @@ export interface TestResult { id: string; label: string; pass: boolean; detail: 
 export interface Run {
   id: string; status: "sending" | "streaming" | "done" | "error" | "cancelled"; startedAt: number; http: HttpResponse | null; grpc: GrpcResponse | null;
   error: string | null; events: StreamEvent[]; tests: TestResult[]; /** Variables this run copied into the environment. */ extracted: { variable: string; value: string }[];
+  /** What history holds about this run. Set once it has finished. */ entry?: HistoryEntry;
 }
+/** A response kept with its history entry. */
+export type KeptRun = Pick<Run, "status" | "startedAt" | "http" | "grpc" | "error" | "events" | "tests">;
 export type DialogState =
   | null | { kind: "environments"; id?: string } | { kind: "settings" } | { kind: "themes" } | { kind: "import"; files?: File[] } | { kind: "code" } | { kind: "save"; tabId: string }
   | { kind: "runner"; targetId: string } | { kind: "collection"; id: string }

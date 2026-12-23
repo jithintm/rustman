@@ -20,6 +20,7 @@ A local-first API client for macOS. HTTP, gRPC and WebSocket in one quiet window
 - Open any list as a table in its own tab: sort, filter, search, hide and resize columns, select cells to total them
 - Save a table as Excel or CSV, or copy it for Excel, Google Sheets, Markdown or JSON
 - See what changed since the previous response, or since one you kept
+- Save a response with its request, and open both again from History
 - Tests without scripting, and values saved from a response into a variable
 - Everything that was sent, headers included
 
@@ -42,7 +43,7 @@ A local-first API client for macOS. HTTP, gRPC and WebSocket in one quiet window
 
 ## Your data
 
-Everything is stored in `~/Library/Application Support/rustman/state.json`, readable only by your user account. Data from version 0.1 is converted on first launch and the original is kept beside it.
+Everything is stored in `~/Library/Application Support/rustman/state.json`, readable only by your user account. Responses you save are in the `responses` folder beside it, without the credentials the request was sent with. Data from version 0.1 is converted on first launch and the original is kept beside it.
 
 Secrets are masked in the app, but they are **not encrypted** in that file. Exports leave out variables marked secret and credentials typed into the Auth tab or sign-in headers. Check URLs and bodies yourself before sharing an export.
 

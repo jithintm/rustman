@@ -239,6 +239,8 @@ pub struct HistoryEntry {
     /// No response arrived at all.
     pub failed: bool,
     pub elapsed_ms: u64,
+    /// The user kept the response, which is in its own file. Such an entry is never dropped to make room.
+    pub saved: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

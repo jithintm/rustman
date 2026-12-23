@@ -1,5 +1,5 @@
 import { memo, useDeferredValue, useMemo, useState, type KeyboardEvent } from "react";
-import { Cancel01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
+import { Bookmark02Icon, Cancel01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 import { Icon } from "@/components/arc/lib/icons";
 import { ago, statusTone } from "@/lib/format";
 import { maskUrl } from "@/lib/secret";
@@ -30,9 +30,10 @@ const Entry = memo(function Entry({ entry, tabbable }: { entry: HistoryEntry; ta
   const { text, tone } = status(entry), url = maskUrl(entry.request.url) || "No URL";
   return (
     <li className={styles.entry} data-entry={entry.id}>
-      <button type="button" className={styles.entryButton} tabIndex={tabbable ? 0 : -1} title={`${url}\n${ago(entry.at)}`} onClick={() => openHistory(entry)}>
+      <button type="button" className={styles.entryButton} tabIndex={tabbable ? 0 : -1} title={`${url}\n${ago(entry.at)}`} onClick={() => void openHistory(entry)}>
         <Method request={entry.request} />
         <span className={styles.truncate}>{url.replace(/^\w+:\/\//, "")}</span>
+        {entry.saved && <span className={styles.saved} role="img" aria-label="Response saved"><Icon icon={Bookmark02Icon} size={14} /></span>}
         <span className={styles.meta}><span data-tone={tone}>{text}</span><span>{ago(entry.at)}</span></span>
       </button>
       <button type="button" className={styles.action} tabIndex={tabbable ? 0 : -1} aria-label={`Remove ${url} from history`} onClick={() => removeHistory(entry.id)}><Icon icon={Cancel01Icon} size={14} /></button>
@@ -42,14 +43,16 @@ const Entry = memo(function Entry({ entry, tabbable }: { entry: HistoryEntry; ta
 
 export function HistoryList({ query, setQuery }: { query: string; setQuery: (q: string) => void }) {
   const history = useStore((s) => s.history), search = useDeferredValue(query);
+  const [onlySaved, setOnlySaved] = useState(false), anySaved = history.some((h) => h.saved), only = onlySaved && anySaved;
   const [focusId, setFocusId] = useState<string | null>(null);
   const { shown, groups } = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const shown = q ? history.filter((h) => `${h.request.method} ${h.request.url} ${h.request.name} ${status(h).text}`.toLowerCase().includes(q)) : history;
+    const pool = only ? history.filter((h) => h.saved) : history;
+    const shown = q ? pool.filter((h) => `${h.request.method} ${h.request.url} ${h.request.name} ${status(h).text}`.toLowerCase().includes(q)) : pool;
     const groups = new Map<string, HistoryEntry[]>();
     for (const h of shown) { const key = day(h.at); if (!groups.get(key)?.push(h)) groups.set(key, [h]); }
     return { shown, groups: [...groups] };
-  }, [history, search]);
+  }, [history, search, only]);
   const tabbable = shown.some((h) => h.id === focusId) ? focusId : shown[0]?.id;
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
@@ -71,7 +74,8 @@ export function HistoryList({ query, setQuery }: { query: string; setQuery: (q: 
     <div className={styles.view}>
       <div className={styles.toolbar}>
         <SearchInput label="Search history" value={query} onChange={setQuery} />
-        <IconButton label="Clear history" icon={Delete02Icon} disabled={!history.length} onClick={clearHistory} />
+        {anySaved && <IconButton label={only ? "Show all history" : "Show only saved responses"} icon={Bookmark02Icon} pressed={only} onClick={() => setOnlySaved(!only)} />}
+        <IconButton label="Clear history" icon={Delete02Icon} disabled={history.every((h) => h.saved)} onClick={clearHistory} />
       </div>
       {!shown.length ? (
         <div className={styles.empty}>{history.length ? <><p>Nothing matches "{search.trim()}".</p><p>Try a URL, method or status.</p></> : <p>No history yet. Send a request and it shows up here.</p>}</div>

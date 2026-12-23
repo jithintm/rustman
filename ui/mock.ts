@@ -16,6 +16,7 @@ function sample(): AppData {
   };
 }
 const json = '{"id":12345678901234567890,"total":571.20,"currency":"EUR","paid":true,"note":null,"lines":[{"sku":"A-100","quantity":2,"price":285.60}],"links":{}}';
+const keptRuns = new Map<string, unknown>();
 const emit = (e: StreamEvent) => window.dispatchEvent(new CustomEvent("mock-stream", { detail: e }));
 
 export async function mock(name: string, args: Record<string, any>): Promise<unknown> {
@@ -35,7 +36,9 @@ export async function mock(name: string, args: Record<string, any>): Promise<unk
     case "import_text": case "import_file": return { format: "postman", request: null, collections: [make.collection("Imported")], environments: [], warnings: ["Scripts were not imported."] };
     case "save_table": (window as unknown as { saved: unknown }).saved = args; return 0;
     case "set_icon": return null;
-    case "sheet_app": return "Trellis";
+    case "keep_response": keptRuns.set(args.id, args.response); return null;
+    case "kept_response": if (!keptRuns.has(args.id)) throw "The saved response could not be read."; return keptRuns.get(args.id);
+    case "sheet_app": return "Layers";
     case "replaced": return (window as { __replaced?: string }).__replaced ?? null;
     case "check_update": return { current: "0.2.0", latest: "0.2.0", newer: false, url: "" };
     default: return null;

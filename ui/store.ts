@@ -3,7 +3,7 @@ import { api, onStream, type Vars } from "./api";
 import { readLook } from "./theme/theme";
 import { runExtracts, runTests } from "./lib/check";
 import * as make from "./lib/make";
-import { lacksSecret, withoutSecrets } from "./lib/secret";
+import { keepable, lacksSecret, withoutSecrets } from "./lib/secret";
 import { lists, newView, type TableView } from "./lib/table";
 import * as tree from "./lib/tree";
 import { scope, toVars } from "./lib/vars";
@@ -145,12 +145,18 @@ export function openSaved(id: string) {
   if (hit?.item.kind === "request") { const { kind: _, ...request } = hit.item; openTab(structuredClone(request), id); }
 }
 /** History opens as a new unsaved draft, so it never changes the saved request. */
-export function openHistory({ request }: HistoryEntry) {
+export async function openHistory(entry: HistoryEntry) {
+  const { request } = entry;
+  const kept = entry.saved ? await api.keptResponse(entry.id).catch((e) => { notify("The saved response could not be opened", String(e)); return null; }) : null;
   // A draft keeps the id of the item it was opened from.
   const saved = tree.find(get().collections, request.id)?.item, copy = structuredClone(request);
   if (saved?.kind === "request" && saved.auth.mode === copy.auth.mode) copy.auth = structuredClone(saved.auth);
   openTab({ ...copy, id: make.uid() }, null, request.id);
-  if (lacksSecret(copy)) notify("Credentials are not kept in history", "Enter them again before you send this request.");
+  const tabId = get().activeTabId!;
+  if (kept) {
+    set((s) => ({ runs: { ...s.runs, [tabId]: { ...kept, id: entry.id, extracted: [], entry } } }));
+    if (!kept.http && !kept.grpc) patchTab(tabId, { responseTab: "events" });
+  } else if (lacksSecret(copy)) notify("Credentials are not kept in history", "Enter them again before you send this request.");
 }
 export const duplicateTab = (tab: Tab) => openTab({ ...structuredClone(tab.request), id: make.uid() }, null, origin(tab) ?? undefined);
 export const selectTab = (id: string) => set({ activeTabId: id, activeTableId: null });
@@ -318,13 +324,44 @@ function storeExtracted(found: { variable: string; value: string }[], envId: str
   patchEnvironment(env.id, { variables });
   return values;
 }
-export function clearHistory() { const history = get().history; set({ history: [] }); notify("Cleared history", undefined, () => set((s) => ({ history: capped([...s.history, ...history]) }))); }
-export const removeHistory = (id: string) => set((s) => ({ history: s.history.filter((h) => h.id !== id) }));
+/** Keeps or lets go of the response a tab shows. History marks it, and opens it together with its request. */
+export async function keepResponse(tabId: string) {
+  const run = get().runs[tabId], tab = get().tabs.find((t) => t.id === tabId);
+  if (!run?.entry || !tab) return;
+  if (get().history.some((h) => h.id === run.id && h.saved)) return unsave(run.id);
+  const { status, startedAt, http, grpc, error, events, tests } = run, entry = { ...run.entry, saved: true };
+  const auth = tree.effectiveAuth(get().collections, origin(tab), entry.request.auth).auth;
+  try { await api.keepResponse(run.id, { status, startedAt, http: http && keepable(http, auth.mode === "apiKey" ? auth.key : ""), grpc, error, events, tests }, !!(http?.truncated || http?.isBinary)); }
+  catch (e) { return notify("The response was not saved", String(e)); }
+  // Clearing history may have taken the entry away.
+  set((s) => ({ history: s.history.some((h) => h.id === entry.id) ? s.history.map((h) => (h.id === entry.id ? { ...h, saved: true } : h)) : [entry, ...s.history].sort((a, b) => b.at - a.at) }));
+  notify("Saved response", "Find it in History, marked with a bookmark.");
+}
+/** The file goes once an undo is no longer offered. One left behind by quitting early does no harm. */
+const dropLater = (id: string) => void setTimeout(() => { if (!get().history.some((h) => h.id === id && h.saved)) void api.dropResponse(id).catch(() => {}); }, 15_000);
+function unsave(id: string) {
+  const mark = (saved: boolean) => set((s) => ({ history: s.history.map((h) => (h.id === id ? { ...h, saved } : h)) }));
+  mark(false); dropLater(id);
+  notify("Response no longer saved", undefined, () => mark(true));
+}
+/** Saved responses stay: they were kept on purpose. */
+export function clearHistory() {
+  const gone = get().history.filter((h) => !h.saved);
+  set((s) => ({ history: s.history.filter((h) => h.saved) }));
+  notify(get().history.length ? "Cleared history, except saved responses" : "Cleared history", undefined, () => set((s) => ({ history: capped([...s.history, ...gone].sort((a, b) => b.at - a.at)) })));
+}
+export function removeHistory(id: string) {
+  const gone = get().history.find((h) => h.id === id);
+  set((s) => ({ history: s.history.filter((h) => h.id !== id) }));
+  if (!gone?.saved) return;
+  dropLater(id);
+  notify("Deleted saved response", undefined, () => set((s) => ({ history: [gone, ...s.history].sort((a, b) => b.at - a.at) })));
+}
 /** The newest 500, less when their bodies add up: all of it is written on every save. */
 const size = ({ body: b, grpc }: Request) => b.json.length + b.text.length + b.xml.length + b.graphqlQuery.length + b.graphqlVariables.length + grpc.message.length;
 function capped(history: HistoryEntry[]) {
   let total = 0;
-  return history.slice(0, 500).filter((h, i) => (total += size(h.request)) <= 5e6 || i === 0);
+  return history.filter((h, i) => h.saved || (i < 500 && ((total += size(h.request)) <= 5e6 || i === 0)));
 }
 
 // ---------- sending ----------
@@ -335,8 +372,11 @@ export function prepare(request: Request, savedId: string | null): { request: Re
   return { request: { ...structuredClone(request), auth: tree.effectiveAuth(get().collections, savedId, request.auth).auth }, vars: toVars(scopeFor(savedId)) };
 }
 const fillWith = (vars: Vars) => (text: string) => text.replace(/\{\{([^{}]+)\}\}/g, (all, name: string) => vars[name.trim()] ?? all);
-function record(request: Request, status: number, elapsedMs: number, failed = false) {
-  set((s) => ({ history: capped([{ id: make.uid(), at: Date.now(), request: withoutSecrets(request), status, failed, elapsedMs }, ...s.history]) }));
+/** The entry has the id of its run, which is how a response finds it again. */
+function record(tabId: string, runId: string, request: Request, status: number, elapsedMs: number, failed = false) {
+  const entry: HistoryEntry = { id: runId, at: Date.now(), request: withoutSecrets(request), status, failed, elapsedMs };
+  set((s) => ({ history: capped([entry, ...s.history]) }));
+  patchRun(tabId, runId, { entry });
 }
 /** Sends one HTTP request outside any tab. The collection runner uses it. */
 export async function execute(request: Request, savedId: string | null, runId = make.uid()): Promise<Pick<Run, "http" | "tests" | "extracted">> {
@@ -361,20 +401,20 @@ export async function send(tabId: string) {
   try {
     if (request.protocol === "grpc") {
       const { request: ready, vars } = prepare(request, from), grpc = await api.grpcCall(runId, ready, vars);
-      if (current()) { patchRun(tabId, runId, { status: "done", grpc }); record(request, grpc.code, grpc.totalMs); }
+      if (current()) { patchRun(tabId, runId, { status: "done", grpc }); record(tabId, runId, request, grpc.code, grpc.totalMs); }
     } else if (request.protocol === "websocket") {
       patchTab(tabId, { responseTab: "events" });
       const { request: ready, vars } = prepare(request, from);
       await api.wsRun(runId, ready, vars);
-      patchRun(tabId, runId, { status: "done" }); record(request, 101, elapsed());
+      patchRun(tabId, runId, { status: "done" }); record(tabId, runId, request, 101, elapsed());
     } else {
       const result = await execute(request, from, runId);
       if (!current()) return;
-      patchRun(tabId, runId, { ...result, status: "done" }); record(request, result.http!.status, result.http!.totalMs);
+      patchRun(tabId, runId, { ...result, status: "done" }); record(tabId, runId, request, result.http!.status, result.http!.totalMs);
     }
   } catch (e) {
     if (!current() || get().runs[tabId].status === "cancelled") return;
-    patchRun(tabId, runId, { status: "error", error: String(e) }); record(request, 0, elapsed(), true);
+    patchRun(tabId, runId, { status: "error", error: String(e) }); record(tabId, runId, request, 0, elapsed(), true);
   }
 }
 export function cancel(tabId: string) {

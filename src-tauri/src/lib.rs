@@ -75,8 +75,35 @@ async fn http_send(app: AppHandle, core: Shared<'_, Core>, id: String, request: 
     result
 }
 #[tauri::command]
-async fn save_response_body(core: Shared<'_, Core>, id: String, path: PathBuf) -> Result<(), String> {
+async fn save_response_body(app: AppHandle, core: Shared<'_, Core>, id: String, path: PathBuf) -> Result<(), String> {
+    // A response saved earlier is no longer in memory, but its body is on disk.
+    let kept = store::kept_body(&data_dir(&app)?, &id)?;
+    if kept.exists() {
+        return std::fs::write(&path, std::fs::read(&kept).map_err(|e| e.to_string())?).map_err(|e| e.to_string());
+    }
     core.http.save_body(&id, &path).await
+}
+/// `body` asks for the complete body too, from memory.
+#[tauri::command]
+async fn keep_response(app: AppHandle, core: Shared<'_, Core>, id: String, response: serde_json::Value, body: bool) -> Result<(), String> {
+    let dir = data_dir(&app)?;
+    store::keep_response(&dir, &id, &response)?;
+    if body {
+        let path = store::kept_body(&dir, &id)?;
+        if let Err(e) = core.http.save_body(&id, &path).await {
+            let _ = store::drop_response(&dir, &id);
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+#[tauri::command(async)]
+fn kept_response(app: AppHandle, id: String) -> Result<serde_json::Value, String> {
+    store::kept_response(&data_dir(&app)?, &id)
+}
+#[tauri::command(async)]
+fn drop_response(app: AppHandle, id: String) -> Result<(), String> {
+    store::drop_response(&data_dir(&app)?, &id)
 }
 #[tauri::command]
 fn cancel(core: Shared<'_, Core>, id: String) {
@@ -174,21 +201,21 @@ fn save_table(core: Shared<'_, Core>, path: PathBuf, sheet: Option<engine::sheet
     core.saved.lock().unwrap().push(path);
     Ok(cut)
 }
-/// Trellis was called Sheaf before.
-fn trellis() -> Option<PathBuf> {
-    ["/Applications/Trellis.app", "/Applications/Sheaf.app"].map(PathBuf::from).into_iter().find(|app| app.exists())
+/// Layers was called Trellis, and Sheaf before that.
+fn layers() -> Option<PathBuf> {
+    ["/Applications/Layers.app", "/Applications/Trellis.app", "/Applications/Sheaf.app"].map(PathBuf::from).into_iter().find(|app| app.exists())
 }
 #[tauri::command]
 fn sheet_app() -> Option<String> {
-    trellis()?.file_stem()?.to_str().map(String::from)
+    layers()?.file_stem()?.to_str().map(String::from)
 }
-/// Opens in Trellis when it is installed, or else in the usual app for the file.
+/// Opens in Layers when it is installed, or else in the usual app for the file.
 #[tauri::command]
 fn open_saved(app: AppHandle, core: Shared<'_, Core>, path: PathBuf) -> Result<(), String> {
     if !core.saved.lock().unwrap().contains(&path) {
         return Err("Only a file saved from Yonder can be opened.".into());
     }
-    app.opener().open_path(path.to_string_lossy(), trellis().map(|p| p.to_string_lossy().into_owned())).map_err(|e| e.to_string())
+    app.opener().open_path(path.to_string_lossy(), layers().map(|p| p.to_string_lossy().into_owned())).map_err(|e| e.to_string())
 }
 #[tauri::command]
 fn set_icon(app: AppHandle, core: Shared<'_, Core>, icon: String) -> Result<(), String> {
@@ -280,7 +307,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            load_state, save_state, http_send, save_response_body, cancel, clear_cookies, grpc_describe, grpc_call,
+            load_state, save_state, http_send, save_response_body, keep_response, kept_response, drop_response, cancel, clear_cookies, grpc_describe, grpc_call,
             ws_run, ws_send, codegen, import_text, import_file, export_collection, check_update, install_update, replaced, restart, save_table, sheet_app, open_saved, set_icon, quit
         ])
         .run(tauri::generate_context!())
