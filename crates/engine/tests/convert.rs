@@ -187,7 +187,7 @@ fn postman_round_trip() {
         ),
         request(
             "oauth graphql",
-            Auth { oauth2: OAuth2 { token_url: "u".into(), client_id: "i".into(), client_secret: "{{s}}".into(), scope: "a b".into(), audience: "d".into() }, ..auth(AuthMode::Oauth2) },
+            Auth { oauth2: OAuth2 { token_url: "u".into(), client_id: "i".into(), client_secret: "{{s}}".into(), scope: "a b".into(), audience: "d".into(), ..Default::default() }, ..auth(AuthMode::Oauth2) },
             Body { graphql_query: "{a}".into(), graphql_variables: "{\"v\":1}".into(), ..body(BodyMode::Graphql) },
         ),
         request("binary", auth(AuthMode::None), Body { file_path: "/f".into(), ..body(BodyMode::Binary) }),
@@ -669,4 +669,23 @@ fn postman_dynamic_variables() {
 #[test]
 fn curl_cookies_share_one_header() {
     assert_eq!(pairs(&curl("curl -b a=1 -H 'X: y' -b c=2 https://h").headers), [("Cookie", "a=1; c=2"), ("X", "y")]);
+}
+
+#[test]
+fn oauth_sign_in_survives_postman_and_openapi() {
+    let o = OAuth2 { grant: Grant::AuthorizationCode, auth_url: "https://p/auth".into(), token_url: "https://p/token".into(), client_id: "app".into(), scope: "a b".into(), callback: "http://127.0.0.1:7000/cb".into(), ..OAuth2::default() };
+    let col = Collection { auth: Auth { oauth2: o.clone(), mode: AuthMode::Oauth2, ..Default::default() }, ..Collection::default() };
+    let back = import(&convert::export_postman(&col));
+    assert_eq!((format!("{:?}", back.collections[0].auth.oauth2), back.warnings.len()), (format!("{o:?}"), 0));
+
+    // Postman's own page cannot bring the browser back here.
+    let text = convert::export_postman(&col).replace("http://127.0.0.1:7000/cb", "https://oauth.pstmn.io/v1/callback");
+    let back = import(&text);
+    assert_eq!(back.collections[0].auth.oauth2.callback, "");
+    assert!(back.warnings.iter().any(|w| w.contains("http://localhost:9410/callback")), "{:?}", back.warnings);
+
+    let api = r#"{"openapi":"3.0.0","info":{"title":"T","version":"1"},"security":[{"o":["read"]}],"paths":{"/a":{"get":{}}},"components":{"securitySchemes":{"o":{"type":"oauth2","flows":{"authorizationCode":{"authorizationUrl":"https://p/auth","tokenUrl":"https://p/token","scopes":{"read":""}}}}}}}"#;
+    let back = import(api);
+    let found = serde_json::to_string(&back.collections).unwrap();
+    assert!(found.contains(r#""grant":"authorizationCode","authUrl":"https://p/auth""#) && found.contains(r#""tokenUrl":"https://p/token""#), "{found}");
 }

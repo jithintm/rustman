@@ -1,7 +1,7 @@
 use std::{
     collections::{HashMap, VecDeque},
     path::Path,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -10,14 +10,15 @@ use reqwest::{
     Body as ReqBody, Client, Method, StatusCode,
     cookie::CookieStore as _,
     header::{self, HeaderMap, HeaderName, HeaderValue},
-    multipart, redirect,
+    multipart,
 };
+use cookie_store::{CookieDomain, CookieExpiration};
 use reqwest_cookie_store::CookieStoreMutex;
 use tokio_tungstenite::tungstenite::http;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
-use crate::{Sink, model::*};
+use crate::{Sink, model::*, oauth::{self, Token}};
 
 const DISPLAY_LIMIT: usize = 5 << 20;
 const IMAGE_LIMIT: usize = 10 << 20;
@@ -25,43 +26,36 @@ const PRETTY_LIMIT: usize = 40 << 20;
 const KEEP_BYTES: usize = 200 << 20;
 const KEEP_COUNT: usize = 30;
 const MAX_REDIRECTS: usize = 10;
-const USER_AGENT: &str = concat!("Yonder/", env!("CARGO_PKG_VERSION"));
+pub(crate) const USER_AGENT: &str = concat!("Yonder/", env!("CARGO_PKG_VERSION"));
 /// The only request headers that follow a redirect to another origin.
 const SAFE_ELSEWHERE: [&str; 14] = [
     "accept", "accept-encoding", "accept-language", "cache-control", "content-encoding", "content-language", "content-type",
     "if-match", "if-modified-since", "if-none-match", "if-unmodified-since", "pragma", "range", "user-agent",
 ];
-const CANCELLED: &str = "Cancelled";
+pub(crate) const CANCELLED: &str = "Cancelled";
 
-type TokenKey = [String; 5];
 type Kept = VecDeque<(String, Option<Arc<Vec<u8>>>)>;
 
 /// Holds clients, the cookie jar, OAuth tokens and recent response bytes.
 #[derive(Default)]
 pub struct Http {
-    /// Keyed by `verify_tls`; redirects and cookies are handled here, not by the client.
-    clients: Mutex<HashMap<bool, Client>>,
+    /// By `verify_tls` and client certificate. Redirects and cookies are handled here, not by the client.
+    clients: Mutex<HashMap<(bool, Option<String>), Client>>,
+    network: Mutex<Network>,
     jar: CookieStoreMutex,
-    tokens: Mutex<HashMap<TokenKey, (String, Instant)>>,
+    pub(crate) tokens: Mutex<HashMap<String, Token>>,
+    pub(crate) renewing: tokio::sync::Mutex<()>,
+    pub(crate) on_tokens: OnceLock<Box<dyn Fn(serde_json::Value) + Send + Sync>>,
     bodies: Mutex<Kept>,
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The full app links two rustls providers (ring via tonic), so one has to be chosen.
 pub(crate) fn install_tls_provider() {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-}
-
-pub(crate) fn new_client(verify_tls: bool) -> Result<Client, String> {
-    install_tls_provider();
-    Client::builder()
-        .redirect(redirect::Policy::none())
-        .tls_danger_accept_invalid_certs(!verify_tls)
-        .build()
-        .map_err(|e| format!("Could not set up the HTTP client: {}", causes(&e)))
 }
 
 enum Payload {
@@ -88,7 +82,7 @@ fn enabled(list: &[KeyValue]) -> impl Iterator<Item = &KeyValue> {
 }
 
 /// Adds a default scheme, rejects unresolved variables in the host and parses.
-fn parse_url(text: &str, ws: bool) -> Result<Url, String> {
+pub(crate) fn parse_url(text: &str, ws: bool) -> Result<Url, String> {
     let text = text.trim();
     if text.is_empty() {
         return Err("Enter a URL.".into());
@@ -199,13 +193,7 @@ pub(crate) fn resolve(req: &Request, vars: &Vars, ws: bool) -> Result<Resolved, 
         AuthMode::Oauth2 => {
             let o = &auth.oauth2;
             if !headers.contains_key(header::AUTHORIZATION) {
-                oauth = Some(OAuth2 {
-                    token_url: sub(&o.token_url),
-                    client_id: sub(&o.client_id),
-                    client_secret: sub(&o.client_secret),
-                    scope: sub(&o.scope),
-                    audience: sub(&o.audience),
-                });
+                oauth = Some(oauth::substituted(o, vars));
             }
         }
     }
@@ -402,7 +390,7 @@ fn pretty_json(text: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-fn causes(e: &dyn std::error::Error) -> String {
+pub(crate) fn causes(e: &dyn std::error::Error) -> String {
     let mut parts = vec![e.to_string()];
     let mut source = e.source();
     while let Some(s) = source {
@@ -416,7 +404,7 @@ fn causes(e: &dyn std::error::Error) -> String {
 }
 
 /// One sentence the user can act on. Never includes the URL, which may hold an API key.
-fn friendly(e: reqwest::Error, url: &Url) -> String {
+pub(crate) fn friendly(e: reqwest::Error, url: &Url) -> String {
     let connect = e.is_connect();
     let cause = causes(&e.without_url());
     let lower = cause.to_ascii_lowercase();
@@ -461,46 +449,6 @@ pub(crate) fn deadline(timeout_ms: u64) -> Option<tokio::time::Instant> {
     (timeout_ms > 0).then(|| tokio::time::Instant::now().checked_add(Duration::from_millis(timeout_ms))).flatten()
 }
 
-/// Client credentials grant. Returns the token and how long it may be cached.
-pub(crate) async fn fetch_token(client: &Client, o: &OAuth2) -> Result<(String, Duration), String> {
-    if o.token_url.trim().is_empty() {
-        return Err("Enter the OAuth token URL.".into());
-    }
-    let url = parse_url(&o.token_url, false).map_err(|e| format!("OAuth token URL: {e}"))?;
-    let mut form = vec![("grant_type", "client_credentials")];
-    for (name, value) in [("scope", &o.scope), ("audience", &o.audience)] {
-        if !value.is_empty() {
-            form.push((name, value));
-        }
-    }
-    let encode = |s: &str| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>();
-    let failed = |e| format!("Could not get an OAuth token. {}", friendly(e, &url));
-    let response = client
-        .post(url.clone())
-        .header(header::ACCEPT, "application/json")
-        .header(header::USER_AGENT, USER_AGENT)
-        .basic_auth(encode(&o.client_id), Some(encode(&o.client_secret)))
-        .form(&form)
-        .send()
-        .await
-        .map_err(failed)?;
-    let status = response.status();
-    let body = response.bytes().await.map_err(failed)?;
-    let json: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
-    match json["access_token"].as_str() {
-        Some(token) if status.is_success() => {
-            let expires = &json["expires_in"];
-            let seconds = expires.as_u64().or_else(|| expires.as_str()?.parse().ok()).unwrap_or(3600);
-            Ok((token.into(), Duration::from_secs(seconds - (seconds / 10).min(30))))
-        }
-        _ => {
-            let detail: Vec<_> = ["error", "error_description"].iter().filter_map(|k| json[*k].as_str()).collect();
-            let detail = if detail.is_empty() { "no access_token in the reply".into() } else { detail.join(": ") };
-            Err(format!("The OAuth server did not give a token (HTTP {}): {detail}.", status.as_u16()))
-        }
-    }
-}
-
 struct Sent {
     response: reqwest::Response,
     headers: Vec<(String, String)>,
@@ -508,34 +456,46 @@ struct Sent {
 }
 
 impl Http {
-    fn client(&self, verify_tls: bool) -> Result<Client, String> {
-        let mut clients = lock(&self.clients);
-        if let Some(client) = clients.get(&verify_tls) {
+    /// The client for one server: a certificate is only ever offered to the host it is meant for.
+    pub(crate) fn client_for(&self, verify_tls: bool, url: &Url) -> Result<Client, String> {
+        let network = lock(&self.network).clone();
+        let certificate = network.certificate(url);
+        let key = (verify_tls, certificate.map(|c| c.id.clone()));
+        if let Some(client) = lock(&self.clients).get(&key) {
             return Ok(client.clone());
         }
-        let client = new_client(verify_tls)?;
-        clients.insert(verify_tls, client.clone());
+        let client = network.client(verify_tls, certificate)?;
+        lock(&self.clients).insert(key, client.clone());
         Ok(client)
     }
-
-    async fn token(&self, client: &Client, o: &OAuth2, fresh: bool) -> Result<String, String> {
-        let key = [&o.token_url, &o.client_id, &o.client_secret, &o.scope, &o.audience].map(Clone::clone);
-        if !fresh
-            && let Some((token, expires)) = lock(&self.tokens).get(&key)
-            && Instant::now() < *expires
-        {
-            return Ok(token.clone());
+    pub fn set_network(&self, network: Network) {
+        *lock(&self.network) = network;
+        lock(&self.clients).clear();
+    }
+    /// Certificate and key for a connection that is not made by reqwest.
+    pub(crate) fn identity(&self, url: &Url) -> Result<Option<Vec<u8>>, String> {
+        let network = lock(&self.network).clone();
+        network.certificate(url).map(crate::net::pem).transpose()
+    }
+    /// gRPC has its own connection: it gets the OAuth token as a bearer token, and the certificate.
+    pub async fn for_grpc(&self, req: &Request, vars: &Vars) -> Result<(Request, Option<Vec<u8>>), String> {
+        let mut req = req.clone();
+        if req.auth.mode == AuthMode::Oauth2 {
+            let o = oauth::substituted(&req.auth.oauth2, vars);
+            req.auth.token = self.token(&o, req.settings.verify_tls, None).await?.unwrap_or_default();
+            req.auth.mode = AuthMode::Bearer;
         }
-        let (token, life) = fetch_token(client, o).await?;
-        if let Some(expires) = Instant::now().checked_add(life) {
-            lock(&self.tokens).insert(key, (token.clone(), expires));
-        }
-        Ok(token)
+        let address = substitute(&req.url, vars);
+        let (scheme, rest) = address.trim().split_once("://").unwrap_or(("", address.trim()));
+        let tls = matches!(scheme.to_ascii_lowercase().as_str(), "https" | "grpcs") || (req.grpc.tls && scheme != "wss");
+        let url = Url::parse(&format!("https://{rest}")).ok().filter(|_| tls);
+        let identity = url.map(|u| self.identity(&u)).transpose()?.flatten();
+        Ok((req, identity))
     }
 
     /// Sends and follows redirects by hand: reqwest would forward custom key headers
     /// to other hosts and hide the headers it adds.
-    async fn exchange(&self, client: &Client, r: &Resolved, settings: &RequestSettings, token: Option<&str>) -> Result<Sent, String> {
+    async fn exchange(&self, r: &Resolved, settings: &RequestSettings, token: Option<&str>) -> Result<Sent, String> {
         let mut url = r.url.clone();
         let mut method = r.method.clone();
         let mut keep_body = true;
@@ -568,6 +528,7 @@ impl Http {
             }
 
             let payload = if keep_body { &r.payload } else { &Payload::Empty };
+            let client = self.client_for(settings.verify_tls, &url)?;
             let mut builder = client.request(method.clone(), url.clone());
             let mut content_type = None;
             match payload {
@@ -655,17 +616,18 @@ impl Http {
     }
 
     async fn start(&self, r: &Resolved, settings: &RequestSettings) -> Result<Sent, String> {
-        let client = self.client(settings.verify_tls)?;
         let Some(oauth) = &r.oauth else {
-            return self.exchange(&client, r, settings, None).await;
+            return self.exchange(r, settings, None).await;
         };
-        let token = self.token(&client, oauth, false).await?;
-        let sent = self.exchange(&client, r, settings, Some(&token)).await?;
+        let token = self.token(oauth, settings.verify_tls, None).await?.unwrap_or_default();
+        let sent = self.exchange(r, settings, Some(&token)).await?;
         if sent.response.status() != StatusCode::UNAUTHORIZED || !sent.with_token {
             return Ok(sent);
         }
-        let token = self.token(&client, oauth, true).await?;
-        self.exchange(&client, r, settings, Some(&token)).await
+        match self.token(oauth, settings.verify_tls, Some(&token)).await? {
+            Some(newer) => self.exchange(r, settings, Some(&newer)).await,
+            None => Ok(sent),
+        }
     }
 
     pub async fn send(&self, id: &str, req: &Request, vars: &Vars, cancel: CancellationToken, sink: Sink) -> Result<HttpResponse, String> {
@@ -814,12 +776,68 @@ impl Http {
     pub fn clear_cookies(&self) {
         lock_jar(&self.jar).clear();
     }
+    pub fn cookies(&self) -> Vec<Cookie> {
+        let mut all: Vec<_> = lock_jar(&self.jar).iter_unexpired().map(|c| {
+            let (domain, host_only) = match &c.domain {
+                CookieDomain::Suffix(d) => (d.clone(), false),
+                CookieDomain::HostOnly(d) => (d.clone(), true),
+                _ => (String::new(), true),
+            };
+            let expires = match c.expires {
+                CookieExpiration::AtUtc(at) => u64::try_from(at.unix_timestamp()).ok().map(|s| s * 1000),
+                CookieExpiration::SessionEnd => None,
+            };
+            Cookie { domain, host_only, path: c.path.as_ref().into(), name: c.name().into(), value: c.value().into(), secure: c.secure().unwrap_or(false), http_only: c.http_only().unwrap_or(false), expires }
+        }).collect();
+        all.sort_by(|a, b| (&a.domain, &a.path, &a.name).cmp(&(&b.domain, &b.path, &b.name)));
+        all
+    }
+    /// Adds a cookie, or puts it in the place of `old`.
+    pub fn set_cookie(&self, old: Option<&Cookie>, new: &Cookie) -> Result<(), String> {
+        let domain = new.domain.trim().trim_start_matches('.').to_ascii_lowercase();
+        let (name, path) = (new.name.trim(), if new.path.trim().is_empty() { "/" } else { new.path.trim() });
+        if name.is_empty() || name.contains(['=', ';', ' ', '\t']) {
+            return Err("Enter a cookie name without spaces, = or ;".into());
+        }
+        if [name, new.value.as_str(), path].iter().any(|t| t.contains(';') || t.chars().any(char::is_control)) {
+            return Err("A cookie cannot contain ; or line breaks.".into());
+        }
+        if !path.starts_with('/') {
+            return Err("The path has to start with /".into());
+        }
+        if !new.host_only && domain.contains('.') && psl::suffix_str(&domain) == Some(&domain) {
+            return Err(format!("{domain} is shared by many sites, so a cookie cannot be for all of it."));
+        }
+        let host = if domain.contains(':') { format!("[{}]", domain.trim_matches(['[', ']'])) } else { domain.clone() };
+        let url = Url::parse(&format!("https://{host}/")).ok().filter(|u| !domain.is_empty() && u.host_str() == Some(&host)).ok_or("Enter the site as a plain host, such as api.example.com.")?;
+        let mut text = format!("{name}={}; Path={path}", new.value);
+        if !new.host_only {
+            text += &format!("; Domain={domain}");
+        }
+        if let Some(at) = new.expires {
+            let at = i64::try_from(at).ok().and_then(chrono::DateTime::from_timestamp_millis).ok_or("That date is not valid.")?;
+            text += &format!("; Expires={}", at.format("%a, %d %b %Y %H:%M:%S GMT"));
+        }
+        text += if new.secure { "; Secure" } else { "" };
+        text += if new.http_only { "; HttpOnly" } else { "" };
+        let value = HeaderValue::from_str(&text).ok().and_then(|v| scoped(&v, &domain)).ok_or("This cookie is not valid.")?;
+        let mut jar = lock_jar(&self.jar);
+        jar.parse(value.to_str().map_err(|_| "A cookie can only have plain characters.")?, &url).map_err(|e| format!("This cookie is not valid ({e})."))?;
+        if let Some(old) = old && (old.domain.as_str(), old.path.as_str(), old.name.as_str()) != (domain.as_str(), path, name) {
+            jar.remove(&old.domain, &old.path, &old.name);
+        }
+        Ok(())
+    }
+    pub fn delete_cookie(&self, c: &Cookie) {
+        lock_jar(&self.jar).remove(&c.domain, &c.path, &c.name);
+    }
 
     pub async fn latest_release(&self, current: &str) -> Result<UpdateInfo, String> {
         install_tls_provider();
         let url = "https://api.github.com/repos/jithintm/yonder/releases/latest";
         let failed = |e: reqwest::Error| format!("Could not check for updates ({}).", causes(&e.without_url()));
-        let response = Client::builder()
+        let network = lock(&self.network).clone();
+        let response = network.proxied(Client::builder())?
             .timeout(Duration::from_secs(15))
             .user_agent("yonder-update-check")
             .build()

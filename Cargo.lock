@@ -749,6 +749,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "csv"
+version = "1.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "52cd9d68cf7efc6ddfaaee42e7288d3a99d613d4b50f76ce9827ae0c6e14f938"
+dependencies = [
+ "csv-core",
+ "itoa",
+ "ryu",
+ "serde_core",
+]
+
+[[package]]
+name = "csv-core"
+version = "0.1.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "704a3c26996a80471189265814dbc2c257598b96b8a7feae2d31ace646bb9782"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "ctor"
 version = "1.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1021,10 +1042,13 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "engine"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
+ "aws-lc-rs",
  "base64 0.22.1",
  "chrono",
+ "cookie_store",
+ "csv",
  "futures-util",
  "http-body-util",
  "hyper",
@@ -1039,11 +1063,13 @@ dependencies = [
  "reqwest_cookie_store",
  "rust_xlsxwriter",
  "rustls",
+ "rustls-native-certs",
  "serde",
  "serde_json",
  "serde_yaml_ng",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "tokio-stream",
  "tokio-tungstenite",
  "tokio-util",
@@ -3544,7 +3570,7 @@ dependencies = [
 
 [[package]]
 name = "rustman"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "engine",
  "objc2",
@@ -5774,7 +5800,7 @@ dependencies = [
 
 [[package]]
 name = "yonder-cli"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "engine",
  "serde_json",

@@ -10,6 +10,7 @@ import { installUpdate, notify, patchSettings, restart, setDialog, useStore } fr
 import { findLook } from "@/theme/theme";
 import type { Settings, UpdateInfo } from "@/types";
 import s from "./dialogs.module.css";
+import { useProtection } from "./protection";
 import { Shell } from "./Shell";
 
 /** Mirrors the menu in src-tauri/src/lib.rs, plus the tab number keys. */
@@ -25,7 +26,7 @@ export function SettingsDialog() {
   const settings = useStore((st) => st.settings);
   const [update, setUpdate] = useState<UpdateInfo | string | null>(null), [checking, setChecking] = useState(false);
   const pending = useStore((st) => st.update);
-  const [cookies, setCookies] = useState("");
+  const protection = useProtection();
   const check = async () => {
     setChecking(true);
     try { setUpdate(await api.checkUpdate()); } catch (e) { setUpdate(String(e)); }
@@ -57,11 +58,18 @@ export function SettingsDialog() {
             </>}
           </div>
         </section>
+        <section className={s.section} aria-label="Network">
+          <h3>Network</h3>
+          <div className={s.field}><span className={s.grow}>Proxy and client certificates<br /><span className={s.muted}>For company networks, and servers that ask who you are.</span></span><Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "network" })}>Set up</Button></div>
+        </section>
         <section className={s.section} aria-label="Data">
           <h3>Data</h3>
           <div className={s.field}>
-            <p className={`${s.grow} ${s.muted}`} role="status">{cookies || "Cookies saved from responses are sent with later requests."}</p>
-            <Button size="sm" variant="secondary" onClick={() => void api.clearCookies().then(() => setCookies("Cookies cleared."), (e) => setCookies(`Could not clear cookies. ${e}`))}>Clear cookies</Button>
+            <span className={s.grow}>Cookies<br /><span className={s.muted}>Saved from responses and sent with later requests, until you quit.</span></span>
+            <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "cookies" })}>View cookies</Button>
+          </div>
+          <div className={s.field}>
+            <span className={s.grow}>Passwords and tokens<br /><span className={protection.safe === false ? s.warn : s.muted}>{protection.text}</span></span>
           </div>
         </section>
         <section className={s.section} aria-label="Keyboard shortcuts">

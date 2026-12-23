@@ -22,6 +22,8 @@ modes!(Protocol { Http, Grpc, Websocket });
 modes!(AuthMode { Inherit, None, Bearer, Basic, ApiKey, Oauth2 });
 modes!(BodyMode { None, Json, Text, Xml, Form, Multipart, Graphql, Binary });
 modes!(KeyPlace { Header, Query });
+modes!(Grant { ClientCredentials, AuthorizationCode });
+modes!(ProxyMode { System, None, Custom });
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -60,10 +62,15 @@ pub struct Auth {
     pub oauth2: OAuth2,
 }
 
-/// Client credentials grant.
+/// Tokens are not here: they are kept apart, so a request can be shared or copied without them.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct OAuth2 {
+    pub grant: Grant,
+    /// Signing in only: the page to open. Extra parameters can be part of it.
+    pub auth_url: String,
+    /// Signing in only: the address on this Mac the browser comes back to. Empty means `oauth::CALLBACK`.
+    pub callback: String,
     pub token_url: String,
     pub client_id: String,
     pub client_secret: String,
@@ -207,10 +214,12 @@ pub struct Collection {
     pub auth: Auth,
     pub variables: Vec<KeyValue>,
     pub items: Vec<Item>,
+    /// Also kept as files here, one per request. See `folder.rs`.
+    pub folder: Option<String>,
 }
 impl Default for Collection {
     fn default() -> Self {
-        Self { id: new_id(), name: "New collection".into(), auth: Auth::default(), variables: vec![], items: vec![] }
+        Self { id: new_id(), name: "New collection".into(), auth: Auth::default(), variables: vec![], items: vec![], folder: None }
     }
 }
 
@@ -225,6 +234,57 @@ impl Default for Environment {
     fn default() -> Self {
         Self { id: new_id(), name: "New environment".into(), variables: vec![] }
     }
+}
+
+/// How connections leave this computer. The proxy is for HTTP only, certificates are for every protocol.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Network {
+    pub proxy: ProxyMode,
+    pub proxy_url: String,
+    pub proxy_user: String,
+    pub proxy_password: String,
+    /// Hosts that are reached directly, separated by commas.
+    pub proxy_bypass: String,
+    pub certificates: Vec<Certificate>,
+}
+impl Default for Network {
+    fn default() -> Self {
+        Self { proxy: ProxyMode::System, proxy_url: String::new(), proxy_user: String::new(), proxy_password: String::new(), proxy_bypass: "localhost, 127.0.0.1, ::1".into(), certificates: vec![] }
+    }
+}
+/// A client certificate, shown only to servers that match `host`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Certificate {
+    pub id: String,
+    pub enabled: bool,
+    /// `api.example.com`, `*.example.com`, or either with a port.
+    pub host: String,
+    /// PEM, or .p12 and .pfx, which hold the key too.
+    pub cert_path: String,
+    pub key_path: String,
+    pub passphrase: String,
+}
+impl Default for Certificate {
+    fn default() -> Self {
+        Self { id: new_id(), enabled: true, host: String::new(), cert_path: String::new(), key_path: String::new(), passphrase: String::new() }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Cookie {
+    pub domain: String,
+    /// Without this, subdomains get it too.
+    pub host_only: bool,
+    pub path: String,
+    pub name: String,
+    pub value: String,
+    pub secure: bool,
+    pub http_only: bool,
+    /// Unix milliseconds. None lasts until Yonder quits, and so does every other cookie.
+    pub expires: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -251,13 +311,14 @@ pub struct State {
     pub environments: Vec<Environment>,
     pub active_env_id: Option<String>,
     pub history: Vec<HistoryEntry>,
+    pub network: Network,
     /// Owned by the UI and stored as is.
     pub settings: Value,
     pub session: Value,
 }
 impl Default for State {
     fn default() -> Self {
-        Self { version: 2, collections: vec![], environments: vec![], active_env_id: None, history: vec![], settings: Value::Null, session: Value::Null }
+        Self { version: 2, collections: vec![], environments: vec![], active_env_id: None, history: vec![], network: Network::default(), settings: Value::Null, session: Value::Null }
     }
 }
 

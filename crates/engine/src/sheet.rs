@@ -92,6 +92,28 @@ pub fn save_xlsx(sheet: &Sheet, path: &Path) -> Result<usize, String> {
     Ok(cut)
 }
 
+/// The rows of a CSV file as text, the names first. Commas, semicolons and tabs are told apart by the first line.
+pub fn read_csv(path: &Path) -> Result<Vec<Vec<String>>, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+    let text = std::str::from_utf8(bytes).map_err(|_| "This is not a CSV file in UTF-8. Save the spreadsheet as CSV UTF-8 and try again.")?;
+    let first = text.lines().next().unwrap_or_default();
+    let split = [',', ';', '\t'].into_iter().rev().max_by_key(|c| first.matches(*c).count()).unwrap_or(',');
+    let split = if first.contains(split) { split } else { ',' };
+    let mut reader = csv::ReaderBuilder::new().has_headers(false).flexible(true).delimiter(split as u8).from_reader(text.as_bytes());
+    let mut rows = vec![];
+    for record in reader.records() {
+        let row: Vec<String> = record.map_err(|e| format!("The CSV file could not be read: {e}"))?.iter().map(String::from).collect();
+        if row.iter().any(|cell| !cell.trim().is_empty()) {
+            rows.push(row);
+        }
+    }
+    if rows.len() < 2 {
+        return Err("The file needs a first line with variable names, and at least one line of values.".into());
+    }
+    Ok(rows)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -84,3 +84,5 @@
 .update button { height: 28px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--accent); color: var(--accent-foreground); font: inherit; font-weight: 600; }
 .saved { display: grid; flex: none; color: var(--accent); }
 .toolbar [aria-pressed="true"] { background: var(--selected); color: var(--accent); }
+.folderMark { display: grid; flex: none; margin-left: auto; place-items: center; color: var(--text-muted); }
+.folderMark[data-problem] { color: var(--danger); }

@@ -3,6 +3,7 @@ import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/arc/button/button";
 import { Icon } from "@/components/arc/lib/icons";
 import { api, pickFiles } from "@/api";
+import { openFolder } from "@/folders";
 import { requests } from "@/lib/tree";
 import { addCollection, addEnvironment, notify, openTab, setDialog } from "@/store";
 import type { ImportResult } from "@/types";
@@ -65,6 +66,9 @@ export function ImportDialog({ dropped }: { dropped?: File[] }) {
   const taken = useRef(false);
   useEffect(() => { if (dropped?.length && !taken.current) { taken.current = true; take(dropped); } }, []);
   const choose = async () => void add((await pickFiles(true, ["json", "yaml", "yml", "env", "txt"])).map((p) => read(fileName(p), () => api.importFile(p))));
+  const [folderError, setFolderError] = useState("");
+  /** A collection kept as files is not copied in, but followed. */
+  const open = async () => { setFolderError(""); try { if (await openFolder()) setDialog(null); } catch (e) { setFolderError(String(e)); } };
   const drop = (e: DragEvent) => {
     e.preventDefault(); setOver(false);
     const list = [...e.dataTransfer.files];
@@ -90,8 +94,12 @@ export function ImportDialog({ dropped }: { dropped?: File[] }) {
         <textarea ref={box} className={s.input} aria-label="Text to import" placeholder="Paste a cURL command or file contents, or drop files here" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />
         <div className={s.field}>
           <span className={s.muted}>Nothing is added until you press Import.</span>
-          <Button size="sm" variant="secondary" onClick={() => void choose()}>Choose files</Button>
+          <span className={s.inline}>
+            <Button size="sm" variant="ghost" onClick={() => void open()}>Open folder</Button>
+            <Button size="sm" variant="secondary" onClick={() => void choose()}>Choose files</Button>
+          </span>
         </div>
+        {folderError && <p className={s.warn} role="alert">{folderError}</p>}
         <div aria-live="polite">
           {sources.map((x) => <Preview key={x.id} source={x} onRemove={x === pasted ? undefined : () => setFiles((f) => f.filter((y) => y.id !== x.id))} />)}
         </div>

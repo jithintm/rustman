@@ -20,7 +20,7 @@ use tokio_tungstenite::{
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::{Sink, http, model::*};
+use crate::{Sink, http, model::*, net};
 
 /// Used only when the user turns TLS verification off.
 #[derive(Debug)]
@@ -39,17 +39,6 @@ impl ServerCertVerifier for AcceptAny {
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
         self.0.signature_verification_algorithms.supported_schemes()
     }
-}
-
-fn insecure() -> Result<Connector, String> {
-    let provider = aws_lc_rs::default_provider();
-    let config = rustls::ClientConfig::builder_with_provider(Arc::new(provider.clone()))
-        .with_safe_default_protocol_versions()
-        .map_err(|e| format!("Could not set up TLS: {e}."))?
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(AcceptAny(provider)))
-        .with_no_client_auth();
-    Ok(Connector::Rustls(Arc::new(config)))
 }
 
 fn connect_error(e: Error, host: &str) -> String {
@@ -76,8 +65,7 @@ pub async fn run(jar: &http::Http, id: &str, req: &Request, vars: &Vars, mut out
 
     let handshake = async {
         if let Some(oauth) = &resolved.oauth {
-            let client = http::new_client(req.settings.verify_tls)?;
-            let (token, _) = http::fetch_token(&client, oauth).await?;
+            let token = jar.token(oauth, req.settings.verify_tls, None).await?.unwrap_or_default();
             let value = HeaderValue::from_str(&format!("Bearer {token}")).map_err(|_| "The OAuth token is not a valid header value.".to_string())?;
             resolved.headers.insert(header::AUTHORIZATION, value);
         }
@@ -88,7 +76,12 @@ pub async fn run(jar: &http::Http, id: &str, req: &Request, vars: &Vars, mut out
                 request.headers_mut().append(name, value.clone());
             }
         }
-        let connector = if req.settings.verify_tls { None } else { Some(insecure()?) };
+        let identity = jar.identity(&resolved.url)?;
+        let any = || Arc::new(AcceptAny(aws_lc_rs::default_provider())) as Arc<dyn ServerCertVerifier>;
+        let connector = match (req.settings.verify_tls, &identity) {
+            (true, None) => None,
+            (verify, identity) => Some(Connector::Rustls(Arc::new(net::tls_config((!verify).then(any), identity.as_deref())?))),
+        };
         connect_async_tls_with_config(request, None, false, connector).await.map_err(|e| connect_error(e, &host))
     };
     let (mut socket, response) = http::guard(handshake, &cancel, http::deadline(timeout), timeout).await?;

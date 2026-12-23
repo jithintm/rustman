@@ -8,7 +8,8 @@ import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/sea
 import { Annotation, Compartment, EditorState, type Extension } from "@codemirror/state";
 import { Decoration, drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers, MatchDecorator, placeholder as hint, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
-import { graphql } from "cm6-graphql";
+import { graphql, updateSchema } from "cm6-graphql";
+import type { GraphQLSchema } from "graphql";
 import { useEffect, useRef } from "react";
 import { BUILT_IN, type ScopedVar } from "@/lib/vars";
 
@@ -25,6 +26,8 @@ export interface CodeEditorProps {
   keep?: string;
   /** Highlights {{names}}, flags unknown ones, and completes them after "{{". */
   vars?: Map<string, ScopedVar>;
+  /** For GraphQL: suggests its fields and marks the ones it lacks. */
+  schema?: GraphQLSchema;
 }
 
 const colours = HighlightStyle.define([
@@ -67,7 +70,7 @@ const external = Annotation.define<boolean>();
 const lines = (text: string) => (text.includes("\r") ? text.replace(/\r\n?/g, "\n") : text);
 
 /** Give it a `key` per tab: undo history and cursor then belong to that tab alone. */
-export function CodeEditor({ value, onChange, language = "text", label, placeholder = "", wrap = true, keep, vars }: CodeEditorProps) {
+export function CodeEditor({ value, onChange, language = "text", label, placeholder = "", wrap = true, keep, vars, schema }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null), view = useRef<EditorView | null>(null);
   const latest = useRef({ onChange, vars, value }); latest.current = { onChange, vars, value };
   const parts = useRef({ language: new Compartment(), wrap: new Compartment(), vars: new Compartment() });
@@ -103,5 +106,6 @@ export function CodeEditor({ value, onChange, language = "text", label, placehol
   useEffect(() => view.current?.dispatch({ effects: parts.current.language.reconfigure(languages[language]()) }), [language]);
   useEffect(() => view.current?.dispatch({ effects: parts.current.wrap.reconfigure(wrap ? EditorView.lineWrapping : []) }), [wrap]);
   useEffect(() => view.current?.dispatch({ effects: parts.current.vars.reconfigure(varPart()) }), [vars]);
+  useEffect(() => { if (view.current && language === "graphql") updateSchema(view.current, schema); }, [schema, language, readOnly]);
   return <div ref={host} className="code" />;
 }

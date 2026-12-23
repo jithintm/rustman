@@ -26,5 +26,5 @@ export function keepable(http: HttpResponse, name = ""): HttpResponse {
 }
 /** True when the chosen auth, or a credential header, has an empty value. */
 export const lacksSecret = ({ auth, headers, grpc }: Request) =>
-  ({ bearer: !auth.token, basic: !auth.password, apiKey: !auth.value, oauth2: !auth.oauth2.clientSecret } as Partial<Record<Auth["mode"], boolean>>)[auth.mode]
+  ({ bearer: !auth.token, basic: !auth.password, apiKey: !auth.value, oauth2: auth.oauth2.grant === "clientCredentials" && !auth.oauth2.clientSecret } as Partial<Record<Auth["mode"], boolean>>)[auth.mode]
   || [...headers, ...grpc.metadata].some((h) => h.enabled && SECRET_HEADER.test(h.key.trim()) && !h.value);

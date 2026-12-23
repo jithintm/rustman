@@ -4,8 +4,10 @@ import { findReplaced, installUpdate, notify, useStore } from "@/store";
 import { CodeDialog } from "./CodeDialog";
 import { CollectionDialog } from "./CollectionDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { CookiesDialog } from "./CookiesDialog";
 import { EnvironmentsDialog } from "./EnvironmentsDialog";
 import { ImportDialog } from "./ImportDialog";
+import { NetworkDialog } from "./NetworkDialog";
 import { RunnerDialog } from "./RunnerDialog";
 import { SaveDialog } from "./SaveDialog";
 import { SettingsDialog } from "./SettingsDialog";
@@ -41,7 +43,9 @@ export function Dialogs() {
     case "code": return <CodeDialog />;
     case "save": return <SaveDialog key={dialog.tabId} tabId={dialog.tabId} />;
     case "runner": return <RunnerDialog key={dialog.targetId} targetId={dialog.targetId} />;
-    case "collection": return <CollectionDialog key={dialog.id} id={dialog.id} />;
+    case "collection": return <CollectionDialog key={dialog.id} id={dialog.id} start={dialog.view} />;
+    case "cookies": return <CookiesDialog />;
+    case "network": return <NetworkDialog />;
     case "confirm": return <ConfirmDialog {...dialog} />;
     default: return null;
   }

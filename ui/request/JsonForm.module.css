@@ -1,0 +1,25 @@
+.form { flex: 1 0 auto; overflow: hidden; padding: 4px 0; border: 1px solid var(--card-edge); border-radius: 14px; background: var(--card); }
+.row { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 8px 0 6px; }
+.rows > div + div { border-top: 1px solid var(--line); }
+.nested { margin: 0 0 6px 17px; padding-left: 8px; border-left: 1px solid var(--line); }
+.caret { display: grid; flex: none; place-items: center; width: 22px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-muted); }
+button.caret { cursor: pointer; }
+button.caret:hover { background: var(--hover); color: var(--foreground); }
+.caret svg { transition: transform .15s; }
+.caret[data-open] svg { transform: rotate(90deg); }
+.cell { flex: 1 1 0; min-width: 40px; height: 30px; border: 1px solid transparent; border-radius: 8px; padding: 0 8px; background: transparent; color: var(--foreground); font-family: var(--font-mono); font-size: 12px; }
+textarea.cell { height: auto; margin: 4px 0; padding: 6px 8px; line-height: 1.5; resize: vertical; }
+.cell:hover { background: var(--hover); }
+.cell:focus { border-color: var(--accent); background: var(--surface); outline: none; }
+.cell[data-unknown] { color: var(--danger); }
+.key { flex: 0 1 32%; }
+.index { flex: none; min-width: 20px; text-align: right; }
+.grow { flex: 1; min-width: 0; padding: 0 8px; }
+.kind { flex: none; width: 88px; height: 28px; border: 0; border-radius: 8px; padding: 0 4px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer; }
+.kind:hover { background: var(--hover); color: var(--foreground); }
+.add { display: inline-flex; align-items: center; gap: 6px; margin: 4px 6px; border: 0; border-radius: 8px; padding: 6px 10px; background: none; color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer; }
+.add:hover { background: var(--hover); color: var(--foreground); }
+.kind:focus-visible, .add:focus-visible, .caret:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px; border: 1px solid var(--card-edge); border-radius: 14px; background: var(--card); }
+.empty p { width: 100%; }
+.empty input { flex: 1 1 160px; }

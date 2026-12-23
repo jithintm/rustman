@@ -3,6 +3,7 @@ import { CodeEditor } from "@/shared/CodeEditor";
 import type { ScopedVar } from "@/lib/vars";
 import { patchRequest } from "@/store";
 import type { Body, BodyMode, Tab } from "@/types";
+import { GraphqlQuery } from "./GraphqlQuery";
 import { draft } from "./hooks";
 import { JsonEditor } from "./JsonEditor";
 import { KeyValueTable } from "./KeyValueTable";
@@ -31,10 +32,7 @@ export function BodyTab({ tab, vars }: { tab: Tab; vars: Map<string, ScopedVar> 
         <KeyValueTable key={`${id}-${body.mode}`} label={body.mode === "form" ? "Form fields" : "Multipart fields"} rows={body[body.mode]} vars={vars} allowFile={body.mode === "multipart"} onChange={(rows) => set(body.mode === "form" ? { form: rows } : { multipart: rows })} />
       )}
       {body.mode === "graphql" && <>
-        <div className={`${styles.editorBlock} ${styles.query}`}>
-          <span className={styles.editorLabel}>Query</span>
-          <div className={styles.editor}><CodeEditor key={`${id}-query`} keep={`${id}-query`} language="graphql" label="GraphQL query" placeholder="query { }" value={body.graphqlQuery} vars={vars} onChange={(graphqlQuery) => set({ graphqlQuery })} /></div>
-        </div>
+        <GraphqlQuery tab={tab} vars={vars} set={set} />
         <JsonEditor key={`${id}-variables`} keep={`${id}-variables`} label="Variables" placeholder='{ "id": 1 }' value={body.graphqlVariables} vars={vars} onChange={(graphqlVariables) => set({ graphqlVariables })} />
       </>}
       {body.mode === "binary" && (

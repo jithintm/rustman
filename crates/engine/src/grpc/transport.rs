@@ -21,7 +21,7 @@ pub struct Client {
 }
 
 impl Client {
-    pub async fn connect(req: &Request, vars: &Vars) -> Result<Client, String> {
+    pub async fn connect(req: &Request, vars: &Vars, identity: Option<Vec<u8>>) -> Result<Client, String> {
         let metadata = metadata(req, vars)?;
         let (uri, tls, host) = target(req, vars)?;
         let mut endpoint = Endpoint::from_shared(uri.clone())
@@ -32,6 +32,9 @@ impl Client {
             // The URI keeps the brackets of an IPv6 literal, which is not a valid TLS name.
             if let Some(ip) = host.strip_prefix('[').and_then(|h| h.split_once(']')) {
                 config = config.domain_name(ip.0);
+            }
+            if let Some(pem) = identity {
+                config = config.identity(tonic::transport::Identity::from_pem(&pem, &pem));
             }
             endpoint = if req.settings.verify_tls {
                 endpoint.tls_config(config.with_native_roots()).map_err(|e| format!("Cannot set up TLS: {}", chain(&e)))?
@@ -152,7 +155,7 @@ fn metadata(req: &Request, vars: &Vars) -> Result<MetadataMap, String> {
         }
         AuthMode::ApiKey if auth.place == KeyPlace::Header => (sub(&auth.key), sub(&auth.value)),
         AuthMode::ApiKey => return Err("gRPC has no query string. Send the API key as a header".into()),
-        AuthMode::Oauth2 => return Err("OAuth 2.0 is not supported for gRPC yet. Use a bearer token".into()),
+        AuthMode::Oauth2 => return Err("The OAuth token was not fetched".into()),
     };
     if !map.contains_key(key.trim().to_ascii_lowercase().as_str()) {
         add(&mut map, &key, &value)?;

@@ -17,12 +17,12 @@ use transport::{Client, chain, pairs};
 const MAX_REPLY_BYTES: usize = 64 << 20;
 
 /// Services from reflection, or from `req.grpc.proto_paths` when that is not empty.
-pub async fn describe(req: &Request, vars: &Vars) -> Result<Vec<GrpcService>, String> {
+pub async fn describe(req: &Request, vars: &Vars, identity: Option<Vec<u8>>) -> Result<Vec<GrpcService>, String> {
     // Nothing can cancel this, so "no timeout" still ends.
     let limit = if req.settings.timeout_ms == 0 { 30_000 } else { req.settings.timeout_ms };
     timed(limit, async {
         let pool = match proto_paths(req, vars) {
-            paths if paths.is_empty() => schema::reflect(&mut Client::connect(req, vars).await?, None).await?,
+            paths if paths.is_empty() => schema::reflect(&mut Client::connect(req, vars, identity).await?, None).await?,
             paths => schema::compile(paths).await?,
         };
         let mut services: Vec<_> = pool.services().filter(|s| !schema::is_reflection(s.full_name())).map(|s| service(&s)).collect();
@@ -32,7 +32,7 @@ pub async fn describe(req: &Request, vars: &Vars) -> Result<Vec<GrpcService>, St
     .await
 }
 
-pub async fn call(id: &str, req: &Request, vars: &Vars, cancel: CancellationToken) -> Result<GrpcResponse, String> {
+pub async fn call(id: &str, req: &Request, vars: &Vars, identity: Option<Vec<u8>>, cancel: CancellationToken) -> Result<GrpcResponse, String> {
     let start = Instant::now();
     let mut out = GrpcResponse { id: id.into(), code_name: code_name(Code::Ok).into(), ..Default::default() };
     let mut answered = false;
@@ -40,7 +40,7 @@ pub async fn call(id: &str, req: &Request, vars: &Vars, cancel: CancellationToke
     let result = tokio::select! {
         biased;
         _ = cancel.cancelled() => Err(("Cancelled".to_string(), Status::cancelled("You stopped the call"))),
-        result = timed(ms, async { Ok(run(req, vars, &mut out, &mut answered).await) }) => match result {
+        result = timed(ms, async { Ok(run(req, vars, identity, &mut out, &mut answered).await) }) => match result {
             Ok(done) => Ok(done),
             Err(late) => Err((late.clone(), Status::deadline_exceeded(late))),
         },
@@ -78,7 +78,7 @@ fn service(s: &ServiceDescriptor) -> GrpcService {
     GrpcService { name: s.full_name().into(), methods: methods.collect() }
 }
 
-async fn run(req: &Request, vars: &Vars, out: &mut GrpcResponse, answered: &mut bool) -> Result<(), String> {
+async fn run(req: &Request, vars: &Vars, identity: Option<Vec<u8>>, out: &mut GrpcResponse, answered: &mut bool) -> Result<(), String> {
     let (service, method) = (req.grpc.service.trim(), req.grpc.method.trim());
     if service.is_empty() || method.is_empty() {
         return Err("Choose a service and a method".into());
@@ -88,7 +88,7 @@ async fn run(req: &Request, vars: &Vars, out: &mut GrpcResponse, answered: &mut 
 
     // With local files, mistakes in the request are reported before touching the network.
     let (mut client, method, messages) = if paths.is_empty() {
-        let mut client = Client::connect(req, vars).await?;
+        let mut client = Client::connect(req, vars, identity).await?;
         let pool = schema::reflect(&mut client, Some(service)).await?;
         let method = find(&pool, service, method)?;
         let messages = json::encode(&method, &text)?;
@@ -96,7 +96,7 @@ async fn run(req: &Request, vars: &Vars, out: &mut GrpcResponse, answered: &mut 
     } else {
         let method = find(&schema::compile(paths).await?, service, method)?;
         let messages = json::encode(&method, &text)?;
-        (Client::connect(req, vars).await?, method, messages)
+        (Client::connect(req, vars, identity).await?, method, messages)
     };
 
     let path = format!("/{service}/{}", method.name());

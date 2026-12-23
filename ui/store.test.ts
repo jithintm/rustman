@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppData, HttpResponse, Request, StreamEvent } from "@/types";
 
 let stream: (e: StreamEvent) => void = () => {};
-const api = vi.hoisted(() => ({ loadState: vi.fn(), saveState: vi.fn(), httpSend: vi.fn(), grpcCall: vi.fn(), wsRun: vi.fn(), cancel: vi.fn(async () => {}), quit: vi.fn(), setIcon: vi.fn(), keepResponse: vi.fn(), keptResponse: vi.fn(), dropResponse: vi.fn() }));
+const api = vi.hoisted(() => ({ loadState: vi.fn(), saveState: vi.fn(), httpSend: vi.fn(), grpcCall: vi.fn(), wsRun: vi.fn(), cancel: vi.fn(async () => {}), quit: vi.fn(), setIcon: vi.fn(), keepResponse: vi.fn(), keptResponse: vi.fn(), dropResponse: vi.fn(), setNetwork: vi.fn() }));
 vi.mock("./api", () => ({ api, onStream: (fn: typeof stream) => { stream = fn; } }));
 
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -16,12 +16,12 @@ const open = (over: Partial<Request>) => { s.openTab(make.request(over)); return
 
 beforeEach(async () => {
   vi.resetModules(); vi.resetAllMocks();
-  api.saveState.mockResolvedValue(undefined); api.setIcon.mockResolvedValue(undefined); api.cancel.mockResolvedValue(undefined);
+  api.saveState.mockResolvedValue(undefined); api.setIcon.mockResolvedValue(undefined); api.setNetwork.mockResolvedValue(undefined); api.cancel.mockResolvedValue(undefined);
   make = await import("./lib/make"); s = await import("./store");
   const item = (name: string) => ({ ...make.request({ name, url: `https://${name}` }), kind: "request" as const });
   const state: AppData = {
     version: 2, collections: [{ ...make.collection("C"), auth: { ...make.auth("bearer"), token: "T" }, items: ["a", "b", "c", "d"].map(item) }],
-    environments: [make.environment("Staging"), make.environment("Production")], activeEnvId: null, history: [], settings: make.settings(), session: { tabs: [], activeTabId: null },
+    environments: [make.environment("Staging"), make.environment("Production")], activeEnvId: null, history: [], settings: make.settings(), session: { tabs: [], activeTabId: null }, network: make.network(),
   };
   state.activeEnvId = state.environments[0].id;
   api.loadState.mockResolvedValue({ state, warning: null });
@@ -188,5 +188,28 @@ describe("history", () => {
     const t = open({ url: "https://x", body: { ...make.body(), mode: "text", text: "x".repeat(2e6) } });
     for (let i = 0; i < 5; i++) await s.send(t);
     expect(st().history).toHaveLength(2);
+  });
+});
+
+describe("folders", () => {
+  it("a clean tab follows the folder, an edited one is left alone and says so", () => {
+    s.openSaved(id("a")); const a = st().activeTabId!; s.openSaved(id("b")); const b = st().activeTabId!;
+    s.patchRequest(b, { url: "https://mine" });
+    const before = st().collections[0], after = { ...before, items: before.items.map((i) => (i.kind === "request" ? { ...i, method: "PUT" } : i)) };
+    s.adopt(before, after);
+    const tab = (x: string) => st().tabs.find((t) => t.id === x)!;
+    expect(tab(a).request.method).toBe("PUT"); expect(s.isDirty(tab(a), st().collections)).toBe(false);
+    expect(tab(b).request).toMatchObject({ method: "GET", url: "https://mine" });
+    expect(st().notices.map((n) => n.title)).toEqual(["b was changed in the folder"]);
+  });
+});
+describe("a CSV row", () => {
+  it("wins over the environment, for that send only", async () => {
+    const env = st().activeEnvId!;
+    s.patchEnvironment(env, { variables: [make.row("id", "env"), make.row("base", "b")] });
+    api.httpSend.mockResolvedValue(response());
+    const r = make.request({ url: "https://x/{{id}}" });
+    await s.execute(r, null, make.uid(), { id: "7" }); await s.execute(r, null);
+    expect(api.httpSend.mock.calls.map((c) => c[2])).toEqual([{ id: "7", base: "b" }, { id: "env", base: "b" }]);
   });
 });

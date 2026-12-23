@@ -5,10 +5,10 @@ mod bundle;
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}},
+    sync::{Arc, Mutex, OnceLock, atomic::{AtomicBool, Ordering}},
 };
 
-use engine::{Sink, convert, grpc, http::Http, model::*, store, ws};
+use engine::{Sink, convert, folder, grpc, http::Http, model::*, oauth, secret::{Keychain, Vault}, store, ws};
 use tauri::{AppHandle, Emitter, Manager, State as Shared, menu::*};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
@@ -23,12 +23,18 @@ struct Core {
     running: Mutex<HashMap<String, CancellationToken>>,
     sockets: Mutex<HashMap<String, mpsc::UnboundedSender<String>>>,
     saving: Mutex<()>,
+    /// Folder collections are read and written one at a time.
+    syncing: Mutex<()>,
+    vault: OnceLock<Arc<Vault>>,
     closing: AtomicBool,
 }
 impl Core {
     fn new() -> Self {
         let installed = engine::installed::Installed::new(std::env::current_exe().unwrap_or_default());
-        Self { installed, saved: Default::default(), http: Default::default(), running: Default::default(), sockets: Default::default(), saving: Default::default(), closing: Default::default() }
+        Self { installed, saved: Default::default(), http: Default::default(), running: Default::default(), sockets: Default::default(), saving: Default::default(), syncing: Default::default(), vault: Default::default(), closing: Default::default() }
+    }
+    fn vault(&self, dir: &std::path::Path) -> Arc<Vault> {
+        self.vault.get_or_init(|| Arc::new(Vault::new(Keychain::new(dir, std::env::var_os("RUSTMAN_DATA_DIR").is_none())))).clone()
     }
     fn start(&self, id: &str) -> CancellationToken {
         let token = CancellationToken::new();
@@ -55,14 +61,37 @@ fn sink(app: AppHandle) -> Sink {
     })
 }
 
+/// `without_secrets` opens the data even though the Keychain does not give the key to its credentials.
+#[tauri::command(async)]
+fn load_state(app: AppHandle, core: Shared<'_, Core>, without_secrets: bool) -> Result<LoadResult, String> {
+    let dir = data_dir(&app)?;
+    let vault = core.vault(&dir);
+    let loaded = store::load(&dir, &vault, without_secrets)?;
+    core.http.set_network(loaded.state.network.clone());
+    let file = dir.join("tokens.dat");
+    let saved = vault.read_file(&file);
+    core.http.restore_tokens(saved, Box::new(move |all| {
+        // Without a key they last until Yonder quits.
+        let _ = vault.write_file(&file, &all);
+    }));
+    Ok(loaded)
+}
+/// Why passwords and tokens are not encrypted on disk, if they are not.
+#[tauri::command(async)]
+fn unprotected(app: AppHandle, core: Shared<'_, Core>) -> Result<Option<String>, String> {
+    let vault = core.vault(&data_dir(&app)?);
+    vault.ready();
+    Ok(vault.problem())
+}
 #[tauri::command]
-fn load_state(app: AppHandle) -> Result<LoadResult, String> {
-    store::load(&data_dir(&app)?)
+fn set_network(core: Shared<'_, Core>, network: Network) {
+    core.http.set_network(network);
 }
 #[tauri::command(async)]
 fn save_state(app: AppHandle, core: Shared<'_, Core>, state: State) -> Result<(), String> {
     let _one_at_a_time = core.saving.lock().unwrap();
-    store::save(&data_dir(&app)?, &state)?;
+    let dir = data_dir(&app)?;
+    store::save(&dir, &state, &core.vault(&dir))?;
     // The next close may wait for a save again.
     core.closing.store(false, Ordering::Relaxed);
     Ok(())
@@ -116,13 +145,54 @@ fn clear_cookies(core: Shared<'_, Core>) {
     core.http.clear_cookies();
 }
 #[tauri::command]
-async fn grpc_describe(request: Request, vars: Vars) -> Result<Vec<GrpcService>, String> {
-    grpc::describe(&request, &vars).await
+fn list_cookies(core: Shared<'_, Core>) -> Vec<Cookie> {
+    core.http.cookies()
+}
+#[tauri::command]
+fn set_cookie(core: Shared<'_, Core>, old: Option<Cookie>, cookie: Cookie) -> Result<(), String> {
+    core.http.set_cookie(old.as_ref(), &cookie)
+}
+#[tauri::command]
+fn delete_cookie(core: Shared<'_, Core>, cookie: Cookie) {
+    core.http.delete_cookie(&cookie);
+}
+/// Opens the browser, and answers once it has come back. `cancel` with the same id stops waiting.
+#[tauri::command]
+async fn sign_in(app: AppHandle, core: Shared<'_, Core>, id: String, oauth: OAuth2, vars: Vars, verify_tls: bool) -> Result<oauth::SignedIn, String> {
+    let token = core.start(&id);
+    let open = |page: &str| app.opener().open_url(page, None::<&str>).map_err(|e| format!("The browser could not be opened ({e})."));
+    let result = core.http.sign_in(&oauth::substituted(&oauth, &vars), verify_tls, open, token).await;
+    core.finish(&id);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_focus();
+    }
+    result
+}
+#[tauri::command]
+fn signed_in(core: Shared<'_, Core>, oauth: OAuth2, vars: Vars) -> Option<oauth::SignedIn> {
+    core.http.signed_in(&oauth::substituted(&oauth, &vars))
+}
+#[tauri::command(async)]
+fn sign_out(core: Shared<'_, Core>, oauth: OAuth2, vars: Vars) {
+    core.http.sign_out(&oauth::substituted(&oauth, &vars));
+}
+#[tauri::command]
+async fn grpc_describe(core: Shared<'_, Core>, request: Request, vars: Vars) -> Result<Vec<GrpcService>, String> {
+    let (request, identity) = core.http.for_grpc(&request, &vars).await?;
+    grpc::describe(&request, &vars, identity).await
 }
 #[tauri::command]
 async fn grpc_call(core: Shared<'_, Core>, id: String, request: Request, vars: Vars) -> Result<GrpcResponse, String> {
     let token = core.start(&id);
-    let result = grpc::call(&id, &request, &vars, token).await;
+    let result = async {
+        let ready = tokio::select! {
+            ready = core.http.for_grpc(&request, &vars) => ready,
+            _ = token.cancelled() => Err("Cancelled".into()),
+        };
+        let (request, identity) = ready?;
+        grpc::call(&id, &request, &vars, identity, token.clone()).await
+    }
+    .await;
     core.finish(&id);
     result
 }
@@ -158,6 +228,44 @@ fn import_file(path: PathBuf) -> Result<ImportResult, String> {
 #[tauri::command(async)]
 fn export_collection(collection: Collection, path: PathBuf) -> Result<(), String> {
     std::fs::write(&path, convert::export_postman(&collection)).map_err(|e| e.to_string())
+}
+#[tauri::command(async)]
+fn read_csv(path: PathBuf) -> Result<Vec<Vec<String>>, String> {
+    engine::sheet::read_csv(&path)
+}
+/// Makes a folder for the collection inside `parent`, and keeps it there from now on.
+#[tauri::command(async)]
+fn folder_start(app: AppHandle, core: Shared<'_, Core>, collection: Collection, parent: PathBuf) -> Result<folder::Synced, String> {
+    let _one_at_a_time = core.syncing.lock().unwrap();
+    let dir = data_dir(&app)?;
+    folder::start(&dir, &core.vault(&dir), &collection, &parent)
+}
+#[tauri::command(async)]
+fn folder_open(app: AppHandle, core: Shared<'_, Core>, path: PathBuf, collections: Vec<Collection>) -> Result<folder::Synced, String> {
+    let _one_at_a_time = core.syncing.lock().unwrap();
+    let dir = data_dir(&app)?;
+    folder::open(&dir, &core.vault(&dir), &path, &collections)
+}
+#[tauri::command(async)]
+fn folder_sync(app: AppHandle, core: Shared<'_, Core>, collection: Collection) -> Result<folder::Synced, String> {
+    let _one_at_a_time = core.syncing.lock().unwrap();
+    let dir = data_dir(&app)?;
+    folder::sync(&dir, &core.vault(&dir), &collection)
+}
+#[tauri::command(async)]
+fn folder_stop(app: AppHandle, core: Shared<'_, Core>, id: String) -> Result<(), String> {
+    let _one_at_a_time = core.syncing.lock().unwrap();
+    folder::forget(&data_dir(&app)?, &id);
+    Ok(())
+}
+#[tauri::command(async)]
+fn folder_stamps(paths: Vec<PathBuf>) -> Vec<String> {
+    paths.iter().map(|p| folder::stamp(p)).collect()
+}
+/// Shows a collection's main file in Finder.
+#[tauri::command]
+fn show_folder(app: AppHandle, path: PathBuf) -> Result<(), String> {
+    app.opener().reveal_item_in_dir(path.join("yonder.yaml")).map_err(|e| format!("The folder could not be shown ({e})."))
 }
 #[tauri::command]
 async fn check_update(app: AppHandle, core: Shared<'_, Core>) -> Result<UpdateInfo, String> {
@@ -308,7 +416,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             load_state, save_state, http_send, save_response_body, keep_response, kept_response, drop_response, cancel, clear_cookies, grpc_describe, grpc_call,
-            ws_run, ws_send, codegen, import_text, import_file, export_collection, check_update, install_update, replaced, restart, save_table, sheet_app, open_saved, set_icon, quit
+            ws_run, ws_send, codegen, import_text, import_file, export_collection, check_update, install_update, replaced, restart, save_table, sheet_app, open_saved, set_icon, quit,
+            unprotected, set_network, list_cookies, set_cookie, delete_cookie, sign_in, signed_in, sign_out, read_csv,
+            folder_start, folder_open, folder_sync, folder_stop, folder_stamps, show_folder
         ])
         .run(tauri::generate_context!())
         .expect("could not start Yonder");

@@ -10,10 +10,14 @@ A local-first API client for macOS. HTTP, gRPC and WebSocket in one quiet window
 
 **Requests**
 - HTTP with JSON, text, XML, form, multipart, GraphQL and binary bodies
+- JSON bodies as a form with fields, switches and lists, or as code. Both edit the same text.
+- GraphQL with fields suggested from the server, and a list of its queries to start from
 - gRPC, unary and streaming, with schemas from server reflection or `.proto` files
 - WebSocket and server-sent events, shown as they arrive
-- Bearer, Basic, API key and OAuth 2.0 client credentials, inherited from the collection or folder
-- Cookies, redirects, timeouts and TLS checks, set per request
+- Bearer, Basic, API key and OAuth 2.0, inherited from the collection or folder. Sign in with your browser (Google, Microsoft, GitHub or your own), and the token renews by itself.
+- Cookies you can see, add, change and delete
+- Client certificates (PEM, `.p12`, `.pfx`) per host, and your own proxy for HTTP
+- Redirects, timeouts and TLS checks, set per request
 
 **Responses**
 - Filter JSON by ticking fields and adding conditions, or type a path such as `$.products[*].title`
@@ -27,7 +31,9 @@ A local-first API client for macOS. HTTP, gRPC and WebSocket in one quiet window
 ![A response opened as a table](assets/table.png)
 
 **Workspace**
-- Collections with folders, a collection runner, and a searchable history
+- Collections with folders, and a searchable history
+- Collections kept as plain files in a folder, one per request, to use with Git
+- A collection runner for HTTP and gRPC, once or for every row of a CSV file
 - Environments with `{{variables}}` and masked secrets
 - The side you are using gets more room, and query parameters stay in step with the URL
 - Import from cURL, Postman, OpenAPI and `.env`, or drop the file on the window. Export to Postman.
@@ -45,9 +51,11 @@ A local-first API client for macOS. HTTP, gRPC and WebSocket in one quiet window
 
 Everything is stored in `~/Library/Application Support/rustman/state.json`, readable only by your user account. Responses you save are in the `responses` folder beside it, without the credentials the request was sent with. Data from version 0.1 is converted on first launch and the original is kept beside it.
 
-Secrets are masked in the app, but they are **not encrypted** in that file. Exports leave out variables marked secret and credentials typed into the Auth tab or sign-in headers. Check URLs and bodies yourself before sharing an export.
+Passwords, tokens and variables marked secret are masked in the app and encrypted in that file. The key is in your Mac's Keychain, under the name Yonder. This protects a copied file or a backup. It does not protect against other programs running under your own account, which could ask the Keychain for the key too. Without a Keychain, as on Linux, secrets are stored readable, and Settings says so. Files made by versions before 0.3.0, such as `state.v1.json`, keep theirs readable.
 
-The app only contacts the servers you send requests to, and GitHub to check for updates, which you can turn off in Settings.
+Exports and collection folders leave out variables marked secret and credentials typed into the Auth tab or sign-in headers. Check URLs and bodies yourself before sharing one.
+
+The app only contacts the servers you send requests to, the provider when you sign in with OAuth, and GitHub to check for updates, which you can turn off in Settings.
 
 ## Installing
 
@@ -62,6 +70,21 @@ Or download `Yonder-macos-universal.zip` from the [latest release](https://githu
 Yonder looks for a new release when it starts and every six hours. It downloads it, checks its signature and installs it while you work, then shows **Update ready** in the sidebar. **Restart** brings your tabs back in the new version. You can turn this off in Settings.
 
 The Linux package is built automatically and is untested. It does not update itself.
+
+## Collections in Git
+
+Open a collection's menu, choose **Keep as files in a folder**, and pick a place such as a repository. Yonder makes a folder there with one YAML file per request:
+
+```
+Orders API/
+  yonder.yaml        name, auth, variables
+  List orders.yaml
+  Admin/
+    folder.yaml
+    Delete order.yaml
+```
+
+Changes go both ways. If a request was changed on both sides, both versions are kept. On another Mac, use **Import**, then **Open folder**. Commit and pull with Git as usual. Only open folders from people you trust: whoever can change the files can also change where your saved passwords are sent.
 
 ## Building
 
@@ -114,10 +137,10 @@ With AI agents, use `--port 0 --json` for one JSON object per line, and read wha
 
 ## Roadmap
 
-- [ ] Collections as plain files that work well with Git
+- [x] Collections as plain files that work well with Git
 - [ ] Scripts before and after a request
 - [x] Mock server
-- [ ] OAuth 2.0 for gRPC
+- [x] OAuth 2.0 for gRPC
 
 ## License
 

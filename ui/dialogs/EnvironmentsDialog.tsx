@@ -10,12 +10,14 @@ import { composing } from "@/shared/keys";
 import { addEnvironment, patchEnvironment, removeEnvironment, setActiveEnv, useStore } from "@/store";
 import type { Environment } from "@/types";
 import s from "./dialogs.module.css";
+import { useProtection } from "./protection";
 import { Shell } from "./Shell";
 
 const repeated = (names: string[]) => [...new Set(names.filter((n, i) => n && names.indexOf(n) !== i))];
 
 export function EnvironmentsDialog({ id }: { id?: string }) {
   const environments = useStore((st) => st.environments), activeId = useStore((st) => st.activeEnvId);
+  const protection = useProtection();
   const [picked, setPicked] = useState(id ?? activeId ?? "");
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [imported, setImported] = useState<{ text: string; bad: boolean } | null>(null);
@@ -101,7 +103,7 @@ export function EnvironmentsDialog({ id }: { id?: string }) {
           ) : <div className={s.empty}><p>Environments hold variables such as a base URL or a token. Press New, then use them as {"{{name}}"} in a request.</p></div>}
           <div className={s.bar} style={{ borderWidth: "1px 0 0" }}>
             {imported && <p className={imported.bad ? s.warn : s.muted} role="status" style={{ width: "100%" }}>{imported.text}</p>}
-            <p className={s.muted}>Secret values are masked and left out of exports. They are stored unencrypted in a file only this macOS account can read.</p>
+            <p className={s.muted}>Secret values are masked and left out of exports. {protection.text}</p>
           </div>
         </div>
       </div>

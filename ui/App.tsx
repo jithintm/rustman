@@ -5,6 +5,7 @@ import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { Icon } from "@/components/arc/lib/icons";
 import { native, onMenu } from "@/api";
+import { watchFolders } from "@/folders";
 import { Dialogs } from "@/dialogs/Dialogs";
 import { RequestPane } from "@/request/RequestPane";
 import { ResponsePane } from "@/response/ResponsePane";
@@ -13,7 +14,7 @@ import { Palette } from "@/sidebar/Palette";
 import { Sidebar } from "@/sidebar/Sidebar";
 import { TableView } from "@/table/TableView";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
-import { activeTab, cancel, closeTab, closeTable, flush, hideResponse, leaveTable, openTab, patchSettings, quit, reopenTab, saveTab, selectTab, send, setDialog, setPalette, stepTab, useActiveTab, useStore } from "@/store";
+import { activeTab, cancel, closeTab, closeTable, flush, load, hideResponse, leaveTable, openTab, patchSettings, quit, reopenTab, saveTab, selectTab, send, setDialog, setPalette, stepTab, useActiveTab, useStore } from "@/store";
 
 /** Every shortcut and menu item ends up here. */
 export function command(id: string) {
@@ -38,7 +39,7 @@ export function command(id: string) {
     case "sidebar": return patchSettings({ sidebarOpen: !s.settings.sidebarOpen });
     case "layout": return patchSettings({ layout: s.settings.layout === "side" ? "stacked" : "side" });
     case "focus-url": return void requestAnimationFrame(() => window.dispatchEvent(new Event("focus-url")));
-    case "settings": case "themes": case "import": case "code": case "environments": return setDialog({ kind: id });
+    case "settings": case "themes": case "import": case "code": case "environments": case "cookies": case "network": return setDialog({ kind: id });
     case "quit": return void quit();
   }
 }
@@ -57,7 +58,8 @@ type Pane = "request" | "response";
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 export default function App() {
-  const loaded = useStore((s) => s.loaded), notice = useStore((s) => s.notices.at(-1)), settings = useStore((s) => s.settings), tab = useActiveTab();
+  const loaded = useStore((s) => s.loaded), notice = useStore((s) => s.notices.at(-1)), locked = useStore((s) => s.locked), settings = useStore((s) => s.settings), tab = useActiveTab();
+  useEffect(watchFolders, []);
   const [peek, setPeek] = useState(false), panes = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -123,7 +125,8 @@ export default function App() {
     return () => { window.removeEventListener("dragover", over); window.removeEventListener("dragleave", leave); window.removeEventListener("drop", drop); };
   }, []);
 
-  if (!loaded) return <div className="boot" data-tauri-drag-region>{notice && <Alert tone="danger" title={notice.title}>{notice.description} Your file was left unchanged.</Alert>}</div>;
+  if (!loaded) return <div className="boot" data-tauri-drag-region>{notice && <Alert tone="danger" title={notice.title}>{notice.description}{!locked && " Your file was left unchanged."}
+    <span className="boot-actions"><Button size="sm" onClick={() => void load()}>Try again</Button>{locked && <Button size="sm" variant="secondary" onClick={() => void load(true)}>Open without passwords</Button>}</span></Alert>}</div>;
   const side = settings.layout === "side", open = settings.sidebarOpen;
   const setWidth = (width: number) => patchSettings({ sidebarWidth: clamp(width, 200, 460) });
   const setSplit = (split: number) => patchSettings({ split: clamp(split, 0.2, 0.8), follow: false });

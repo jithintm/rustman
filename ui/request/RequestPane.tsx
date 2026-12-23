@@ -56,7 +56,7 @@ export function RequestPane({ tab }: { tab: Tab }) {
           ? <KeyValueTable key={`${id}-metadata`} label="Metadata" rows={request.grpc.metadata} vars={vars} onChange={(metadata) => patchRequest(id, { grpc: { ...request.grpc, metadata } })} />
           : <KeyValueTable key={`${id}-headers`} label="Headers" keyPlaceholder="Header" suggestions={HEADERS} rows={request.headers} vars={vars} onChange={(headers) => patchRequest(id, { headers })} />)}
         {shown === "body" && (request.protocol === "grpc" ? <GrpcMessage tab={tab} vars={vars} /> : <BodyTab tab={tab} vars={vars} />)}
-        {shown === "auth" && <AuthForm auth={request.auth} allowInherit inheritedFrom={inherited.from ?? undefined} inheritedMode={inherited.from ? inherited.auth.mode : undefined} onChange={(auth) => patchRequest(id, { auth })} />}
+        {shown === "auth" && <AuthForm auth={request.auth} allowInherit inheritedFrom={inherited.from ?? undefined} inheritedAuth={inherited.from ? inherited.auth : undefined} vars={vars} verifyTls={request.settings.verifyTls} onChange={(auth) => patchRequest(id, { auth })} />}
         {shown === "tests" && <TestsTab tab={tab} />}
         {shown === "settings" && <SettingsTab key={id} tab={tab} />}
         {shown === "notes" && <textarea className={`${f.textarea} ${styles.notes}`} aria-label="Notes" placeholder="Write down what this request is for and how to use it." value={request.notes} onChange={(e) => patchRequest(id, { notes: e.target.value })} />}

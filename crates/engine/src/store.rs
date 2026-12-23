@@ -11,58 +11,127 @@ use std::{
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::model::*;
+use crate::{model::*, secret::Vault};
 
 const FILE: &str = "state.json";
 const BACKUP: &str = "state.backup.json";
 const HISTORY_CAP: usize = 500;
 
+/// Version 2 with its credentials encrypted. The key check tells a wrong key from a damaged value.
+const SEALED: u64 = 3;
+const CHECK: &str = "keyCheck";
+const NO_KEY: &str = "Yonder could not get the key to your saved passwords and tokens from the Keychain";
+
+enum Unread {
+    Damaged(String),
+    /// The Keychain did not answer. Trying again may work.
+    Locked(String),
+}
+
 /// Err means the original could not be read, moved or copied. The app then stays closed to edits, so nothing can overwrite it.
-pub fn load(dir: &Path) -> Result<LoadResult, String> {
+/// `without_secrets` opens data whose key cannot be had, after keeping a copy.
+pub fn load(dir: &Path, vault: &Vault, without_secrets: bool) -> Result<LoadResult, String> {
     let path = dir.join(FILE);
     let bytes = match fs::read(&path) {
         Ok(b) => b,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(LoadResult::default()),
         Err(e) => return Err(format!("{} could not be read ({e}).", path.display())),
     };
-    match read(&bytes) {
-        Ok((state, None)) => Ok(LoadResult { state, warning: None }),
-        Ok((state, Some(skipped))) => {
+    match read(&bytes, vault, without_secrets) {
+        Ok(Opened { state, skipped: None, lost: 0 }) => Ok(LoadResult { state, warning: None }),
+        Ok(Opened { state, skipped: None, .. }) => {
+            // Saving replaces what cannot be read now. The copy keeps it, in case the key comes back.
+            let kept = free_name(dir, "state.locked", Some(&bytes));
+            let open = serde_json::to_vec_pretty(&state).map_err(|e| e.to_string())?;
+            // Written without them at once, so later saves work whether or not there is a key by then.
+            write_atomic(&kept, &bytes, 0o600).and_then(|()| write_atomic(&path, &open, 0o600)).map_err(|e| format!("{NO_KEY}, and your data could not be copied first ({e})."))?;
+            Ok(LoadResult { state, warning: Some(format!("The key to your saved passwords and tokens is not in the Keychain, so they are empty now. Type them in again. The encrypted original is at {}.", kept.display())) })
+        }
+        Ok(Opened { state, skipped: Some(skipped), .. }) => {
             let original = keep_v1(dir, &bytes).map_err(|e| format!("Your data is from an older version, and a copy could not be kept before converting it ({e})."))?;
             let warning = (!skipped.is_empty()).then(|| format!("Some old entries could not be read: {}. The original is at {}.", skipped.join(", "), original.display()));
             Ok(LoadResult { state, warning })
         }
-        Err(why) => set_aside(dir, &why),
+        Err(Unread::Locked(why)) => Err(format!("{NO_KEY} ({why}). Nothing was changed.")),
+        Err(Unread::Damaged(why)) => set_aside(dir, &why, vault),
     }
 }
 
-/// The state, plus what could not be converted when the file is from version 1.
-fn read(bytes: &[u8]) -> Result<(State, Option<Vec<String>>), String> {
-    let value: Value = serde_json::from_slice(bytes).map_err(|e| format!("is not valid JSON ({e})"))?;
+struct Opened {
+    state: State,
+    /// What could not be converted, when the file is from version 1.
+    skipped: Option<Vec<String>>,
+    /// Credentials that could not be decrypted.
+    lost: usize,
+}
+fn read(bytes: &[u8], vault: &Vault, without_secrets: bool) -> Result<Opened, Unread> {
+    let damaged = |why: String| Unread::Damaged(why);
+    let mut value: Value = serde_json::from_slice(bytes).map_err(|e| damaged(format!("is not valid JSON ({e})")))?;
+    let state = |value: Value| serde_json::from_value::<State>(value).map_err(|e| damaged(format!("could not be understood ({e})")));
     match value.get("version") {
-        Some(v) if v.as_u64() == Some(2) => serde_json::from_slice(bytes).map(|s| (s, None)).map_err(|e| format!("could not be understood ({e})")),
-        Some(v) => Err(format!("has unsupported version {v}")),
+        Some(v) if v.as_u64() == Some(2) => Ok(Opened { state: state(value)?, skipped: None, lost: 0 }),
+        Some(v) if v.as_u64() == Some(SEALED) => {
+            let found = match vault.unlock() {
+                Ok(found) => found,
+                Err(_) if without_secrets => false,
+                Err(e) => return Err(Unread::Locked(e)),
+            };
+            let right = found && value[CHECK].as_str().is_some_and(|c| vault.open(c).is_some());
+            let lost = vault.open_all(&mut value);
+            value["version"] = 2.into();
+            Ok(Opened { state: state(value)?, skipped: None, lost: if right { lost } else { lost.max(1) } })
+        }
+        Some(v) => Err(damaged(format!("has unsupported version {v}"))),
         None if ["collections", "history", "environments", "active_env"].iter().any(|k| value.get(k).is_some()) => {
             let (state, skipped) = migrate(&value);
-            Ok((state, Some(skipped)))
+            Ok(Opened { state, skipped: Some(skipped), lost: 0 })
         }
-        None => Err("is not a Yonder data file".into()),
+        None => Err(damaged("is not a Yonder data file".into())),
     }
 }
 
-pub fn save(dir: &Path, state: &State) -> Result<(), String> {
-    let fail = |e: io::Error| format!("Could not save to {}: {e}", dir.display());
-    let json = serde_json::to_vec_pretty(&*capped(state)).map_err(|e| e.to_string())?;
-    // Never replace a good file with one that load would refuse, such as folders nested too deep.
-    serde_json::from_slice::<State>(&json).map_err(|e| format!("Your changes cannot be saved in a readable form ({e})."))?;
-    fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(fail)?;
-    let path = dir.join(FILE);
-    match fs::read(&path) {
-        Ok(old) => write_atomic(&dir.join(BACKUP), &old).map_err(fail)?,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(fail(e)),
+fn sealed(mut value: Value, vault: &Vault) -> Result<Vec<u8>, String> {
+    vault.seal_all(&mut value)?;
+    value["version"] = SEALED.into();
+    value[CHECK] = vault.seal("yonder")?.into();
+    serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())
+}
+fn is_sealed(bytes: &[u8]) -> bool {
+    #[derive(Deserialize)]
+    struct Head {
+        version: Option<u64>,
     }
-    write_atomic(&path, &json).map_err(fail)
+    serde_json::from_slice::<Head>(bytes).is_ok_and(|h| h.version == Some(SEALED))
+}
+
+/// Without a key, credentials are written as they were before: readable, in a file only this account can open.
+pub fn save(dir: &Path, state: &State, vault: &Vault) -> Result<(), String> {
+    let fail = |e: io::Error| format!("Could not save to {}: {e}", dir.display());
+    let plain = serde_json::to_vec_pretty(&*capped(state)).map_err(|e| e.to_string())?;
+    // Never replace a good file with one that load would refuse, such as folders nested too deep.
+    let value: Value = serde_json::from_slice(&plain).map_err(|e| format!("Your changes cannot be saved in a readable form ({e})."))?;
+    serde_json::from_slice::<State>(&plain).map_err(|e| format!("Your changes cannot be saved in a readable form ({e})."))?;
+    private_dir(dir).map_err(fail)?;
+    let path = dir.join(FILE);
+    let old = match fs::read(&path) {
+        Ok(old) => Some(old),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(fail(e)),
+    };
+    let encrypt = vault.ready();
+    if !encrypt && old.as_deref().is_some_and(is_sealed) {
+        return Err(format!("{NO_KEY}. Saving now would store them unprotected, so nothing was saved."));
+    }
+    let json = if encrypt { sealed(value, vault)? } else { plain };
+    if let Some(old) = old {
+        // The backup of a file from before encryption must not keep the credentials readable.
+        let old = match serde_json::from_slice::<Value>(&old) {
+            Ok(value) if encrypt && value["version"].as_u64() == Some(2) => sealed(value, vault)?,
+            _ => old,
+        };
+        write_atomic(&dir.join(BACKUP), &old, 0o600).map_err(fail)?;
+    }
+    write_atomic(&path, &json, 0o600).map_err(fail)
 }
 
 /// Responses the user kept: one file each, so the state file, written after every edit, stays small.
@@ -73,8 +142,8 @@ fn kept_path(dir: &Path, id: &str, ext: &str) -> Result<PathBuf, String> {
 pub fn keep_response(dir: &Path, id: &str, response: &Value) -> Result<(), String> {
     let path = kept_path(dir, id, "json")?;
     let fail = |e: io::Error| format!("The response could not be saved ({e}).");
-    fs::DirBuilder::new().recursive(true).mode(0o700).create(path.parent().unwrap()).map_err(fail)?;
-    write_atomic(&path, &serde_json::to_vec(response).map_err(|e| e.to_string())?).map_err(fail)
+    private_dir(path.parent().unwrap()).map_err(fail)?;
+    write_atomic(&path, &serde_json::to_vec(response).map_err(|e| e.to_string())?, 0o600).map_err(fail)
 }
 pub fn kept_response(dir: &Path, id: &str) -> Result<Value, String> {
     let bytes = fs::read(kept_path(dir, id, "json")?).map_err(|e| format!("The saved response could not be read ({e})."))?;
@@ -94,10 +163,13 @@ pub fn drop_response(dir: &Path, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn private_dir(dir: &Path) -> io::Result<()> {
+    fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)
+}
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
     let tmp = path.with_extension(format!("tmp-{}", new_id()));
     let result = (|| {
-        let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
+        let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
         fs::rename(&tmp, path)
@@ -137,7 +209,7 @@ fn free_name(dir: &Path, stem: &str, same: Option<&[u8]>) -> PathBuf {
     path
 }
 
-fn set_aside(dir: &Path, why: &str) -> Result<LoadResult, String> {
+fn set_aside(dir: &Path, why: &str, vault: &Vault) -> Result<LoadResult, String> {
     let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let from = dir.join(FILE);
     let to = free_name(dir, &format!("state.damaged-{secs}"), None);
@@ -150,9 +222,9 @@ fn set_aside(dir: &Path, why: &str) -> Result<LoadResult, String> {
     };
     // Saving replaces the backup, so it is kept under its own name, readable or not.
     let kept = free_name(dir, &format!("state.kept-{secs}"), Some(&bytes));
-    write_atomic(&kept, &bytes).map_err(|e| format!("{moved}, and the backup could not be copied ({e})."))?;
-    Ok(match read(&bytes) {
-        Ok((state, _)) => LoadResult { state, warning: Some(format!("{moved}. The previous save was restored, so your last change may be missing.")) },
+    write_atomic(&kept, &bytes, 0o600).map_err(|e| format!("{moved}, and the backup could not be copied ({e})."))?;
+    Ok(match read(&bytes, vault, true) {
+        Ok(Opened { state, .. }) => LoadResult { state, warning: Some(format!("{moved}. The previous save was restored, so your last change may be missing.")) },
         Err(_) => LoadResult { state: State::default(), warning: Some(format!("{moved} and Yonder started empty. The backup could not be read either; it is at {}.", kept.display())) },
     })
 }
@@ -160,7 +232,7 @@ fn set_aside(dir: &Path, why: &str) -> Result<LoadResult, String> {
 fn keep_v1(dir: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
     let to = free_name(dir, "state.v1", Some(bytes));
     if !to.exists() {
-        write_atomic(&to, bytes)?;
+        write_atomic(&to, bytes, 0o600)?;
     }
     Ok(to)
 }

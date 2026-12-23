@@ -171,7 +171,7 @@ service S { rpc One(M) returns (M); rpc Many(M) returns (stream M); rpc Both(str
         let mut r = Request { protocol: Protocol::Grpc, url: url.clone(), ..Default::default() };
         r.grpc = Grpc { service: "t.S".into(), method: method.into(), message: if method == "Both" { "[{}]" } else { "{}" }.into(), proto_paths: vec![path.clone()], ..Default::default() };
         r.settings.timeout_ms = 10_000;
-        let out = call("run", &r, &Vars::new(), Default::default()).await.unwrap();
+        let out = call("run", &r, &Vars::new(), None, Default::default()).await.unwrap();
         assert_eq!((out.code, out.messages.len()), (0, count), "{method}: {}", out.message);
     }
 }
@@ -183,11 +183,11 @@ async fn reflection_describes_the_mock() {
         service One { rpc Get(Ask) returns (Answer); } service Two { rpc Watch(Ask) returns (stream Answer); }"#;
     let (_server, url) = start("r.proto", proto).await;
     let mut r = Request { protocol: Protocol::Grpc, url: url.clone(), ..Default::default() };
-    let services = engine::grpc::describe(&r, &Vars::default()).await.unwrap();
+    let services = engine::grpc::describe(&r, &Vars::default(), None).await.unwrap();
     assert_eq!(services.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["r.v1.One", "r.v1.Two"]);
     assert!(services[0].methods[0].sample.contains("name"));
     r.grpc = Grpc { service: "r.v1.Two".into(), method: "Watch".into(), message: r#"{"at": "2026-01-01T00:00:00Z"}"#.into(), ..Default::default() };
-    let reply = call("a", &r, &Vars::default(), Default::default()).await.unwrap();
+    let reply = call("a", &r, &Vars::default(), None, Default::default()).await.unwrap();
     assert_eq!((reply.code, reply.messages.len()), (0, 3));
     // Asking about the schema is not a call to the API.
     let log = get(format!("{url}/__yonder/requests")).await.1;

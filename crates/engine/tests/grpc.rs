@@ -312,7 +312,7 @@ fn request(address: &str, method: &str, message: &str) -> Request {
 }
 
 async fn send(r: &Request) -> Result<GrpcResponse, String> {
-    call("run", r, &Vars::new(), CancellationToken::new()).await
+    call("run", r, &Vars::new(), None, CancellationToken::new()).await
 }
 
 fn parsed(response: &GrpcResponse, i: usize) -> Json {
@@ -414,7 +414,7 @@ async fn substitutes_and_sends_metadata_and_auth() {
     r.grpc.metadata = vec![KeyValue::new("X-Token", "{{t}}"), KeyValue::new("x-blob-bin", "AP8"), KeyValue::new("x-off", "1")];
     r.grpc.metadata[2].enabled = false;
     r.auth = Auth { mode: AuthMode::Bearer, token: "{{t}}".into(), ..Default::default() };
-    let out = call("run", &r, &vars, CancellationToken::new()).await.unwrap();
+    let out = call("run", &r, &vars, None, CancellationToken::new()).await.unwrap();
     let header = |k: &str| out.headers.iter().find(|h| h.0 == k).map(|h| h.1.as_str());
     assert_eq!(parsed(&out, 0)["alpha"], 5);
     assert_eq!(header("x-token"), Some("secret"));
@@ -423,13 +423,13 @@ async fn substitutes_and_sends_metadata_and_auth() {
     assert_eq!(header("x-off"), None);
 
     r.auth = Auth { mode: AuthMode::Basic, username: "u".into(), password: "p".into(), ..Default::default() };
-    let out = call("run", &r, &vars, CancellationToken::new()).await.unwrap();
+    let out = call("run", &r, &vars, None, CancellationToken::new()).await.unwrap();
     assert!(out.headers.contains(&("authorization".into(), "Basic dTpw".into())));
     r.auth = Auth { mode: AuthMode::ApiKey, key: "X-Api-Key".into(), value: "k".into(), ..Default::default() };
-    let out = call("run", &r, &vars, CancellationToken::new()).await.unwrap();
+    let out = call("run", &r, &vars, None, CancellationToken::new()).await.unwrap();
     assert!(out.headers.contains(&("x-api-key".into(), "k".into())));
     r.grpc.metadata = vec![KeyValue::new("x-blob-bin", "!!")];
-    assert!(call("run", &r, &vars, CancellationToken::new()).await.unwrap_err().contains("base64"));
+    assert!(call("run", &r, &vars, None, CancellationToken::new()).await.unwrap_err().contains("base64"));
 }
 
 fn check_schema(services: &[GrpcService]) {
@@ -455,7 +455,7 @@ async fn describes_by_reflection_and_samples_are_sendable() {
     // v1 alone, then v1alpha alone (the fallback).
     for opts in [Opts { v1alpha: false, ..BOTH }, Opts { v1: false, ..BOTH }] {
         let server = serve(opts, false).await;
-        let services = describe(&request(&server.address, "", ""), &Vars::new()).await.unwrap();
+        let services = describe(&request(&server.address, "", ""), &Vars::new(), None).await.unwrap();
         check_schema(&services);
         for method in &services[0].methods[..3] {
             send(&request(&server.address, &method.name, &method.sample)).await.unwrap();
@@ -466,13 +466,13 @@ async fn describes_by_reflection_and_samples_are_sendable() {
 #[tokio::test]
 async fn reflection_failures_are_reported() {
     let server = serve(Opts { broken: true, ..BOTH }, false).await;
-    let error = describe(&request(&server.address, "", ""), &Vars::new()).await.unwrap_err();
+    let error = describe(&request(&server.address, "", ""), &Vars::new(), None).await.unwrap_err();
     assert!(error.contains("test.v1.Broken") && error.contains("symbol not found"), "{error}");
     // A broken neighbour does not block calls to a good service.
     send(&request(&server.address, "Unary", "{}")).await.unwrap();
 
     let server = serve(Opts { v1: false, v1alpha: false, broken: false }, false).await;
-    let error = describe(&request(&server.address, "", ""), &Vars::new()).await.unwrap_err();
+    let error = describe(&request(&server.address, "", ""), &Vars::new(), None).await.unwrap_err();
     assert!(error.contains("does not support reflection"), "{error}");
 }
 
@@ -484,14 +484,14 @@ async fn proto_files_with_imports() {
     for paths in [vec![service.clone()], vec![service.clone(), types.clone()], vec![types.clone(), service.clone()]] {
         let mut r = request(&server.address, "Unary", r#"{"tags":[{"label":"q"}]}"#);
         r.grpc.proto_paths = paths;
-        check_schema(&describe(&r, &Vars::new()).await.unwrap());
+        check_schema(&describe(&r, &Vars::new(), None).await.unwrap());
         assert_eq!(parsed(&send(&r).await.unwrap(), 0)["tags"][0]["label"], "q");
     }
     let bad = dir.path().join("bad.proto");
     std::fs::write(&bad, "syntax = \"proto3\";\nmessage {").unwrap();
     let mut r = request("localhost:1", "Unary", "{}");
     r.grpc.proto_paths = vec![bad.to_str().unwrap().into()];
-    let error = describe(&r, &Vars::new()).await.unwrap_err();
+    let error = describe(&r, &Vars::new(), None).await.unwrap_err();
     assert!(error.contains("bad.proto"), "{error}");
 }
 
@@ -507,7 +507,7 @@ async fn cancel_and_timeout_stop_promptly() {
     let start = Instant::now();
     let mut r = request(&server.address, "Slow", "{}");
     r.settings.timeout_ms = 0;
-    assert_eq!(call("run", &r, &Vars::new(), token).await.unwrap_err(), "Cancelled");
+    assert_eq!(call("run", &r, &Vars::new(), None, token).await.unwrap_err(), "Cancelled");
     r.settings.timeout_ms = 300;
     assert_eq!(send(&r).await.unwrap_err(), "Timed out after 300 ms");
     assert!(start.elapsed() < Duration::from_secs(3));
@@ -551,6 +551,6 @@ async fn an_open_stream_keeps_its_messages_when_it_is_stopped() {
         tokio::time::sleep(Duration::from_millis(500)).await;
         canceller.cancel();
     });
-    let stopped = call("run", &r, &Vars::new(), token).await.unwrap();
+    let stopped = call("run", &r, &Vars::new(), None, token).await.unwrap();
     assert_eq!((stopped.messages.len(), stopped.code_name.as_str()), (2, "CANCELLED"));
 }

@@ -1,5 +1,5 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
-import { Add01Icon, ArrowRight01Icon, FileImportIcon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
+import { Add01Icon, ArrowRight01Icon, FileImportIcon, FolderSyncIcon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 import { api, pickSavePath } from "@/api";
 import { Button } from "@/components/arc/button/button";
 import { Icon } from "@/components/arc/lib/icons";
@@ -12,6 +12,12 @@ import { menuPoint, type MenuEntry, type OpenMenu } from "./Menu";
 import { SearchInput } from "./SearchInput";
 import { label, visibleRows, type Row } from "./tree-rows";
 import styles from "./Sidebar.module.css";
+
+/** Marks a collection that is also kept as files. */
+function FolderMark({ id, path }: { id: string; path: string }) {
+  const problem = useStore((s) => s.folderProblems[id]);
+  return <span className={styles.folderMark} data-problem={problem ? true : undefined} role="img" aria-label={problem ? "Not in step with its folder" : "Kept as files"} title={problem ?? `Kept as files in ${path}`}><Icon icon={FolderSyncIcon} size={14} /></span>;
+}
 
 const expand = (id: string) => { if (useStore.getState().settings.collapsed[id]) toggleCollapsed(id); };
 
@@ -47,6 +53,7 @@ const TreeRow = memo(function TreeRow({ node, kind, level, open, pos, size, sele
       aria-expanded={kind === "request" ? undefined : open} tabIndex={tabbable ? 0 : -1} draggable={kind !== "collection" && !editing} style={{ "--depth": level - 1 } as CSSProperties} title={editing ? undefined : name}>
       {kind === "request" ? <Method request={node as RequestItem} /> : <span className={styles.caret} data-open={open || undefined}><Icon icon={ArrowRight01Icon} size={14} /></span>}
       {editing ? <RenameInput name={node.name} done={(value, refocus) => renamed(node.id, value, refocus)} /> : <span className={styles.truncate}>{name}</span>}
+      {kind === "collection" && (node as Collection).folder && <FolderMark id={node.id} path={(node as Collection).folder!} />}
       {!editing && <button type="button" data-more className={styles.action} tabIndex={-1} aria-label={`Actions for ${name}`} aria-haspopup="menu"><Icon icon={MoreHorizontalIcon} size={14} /></button>}
     </div>
   );
@@ -94,7 +101,8 @@ export function Tree({ query, setQuery, openMenu }: { query: string; setQuery: (
     const run = () => setDialog({ kind: "runner", targetId: id });
     if (kind === "folder") return [...create, { label: "Run folder", onSelect: run }, "separator", renameIt, copy, "separator", del];
     return [...create, { label: "Run all", onSelect: run }, "separator",
-      { label: "Edit auth and variables", onSelect: () => setDialog({ kind: "collection", id }) }, renameIt,
+      { label: "Edit auth and variables", onSelect: () => setDialog({ kind: "collection", id }) },
+      { label: (row.node as Collection).folder ? "Folder with its files" : "Keep as files in a folder", onSelect: () => setDialog({ kind: "collection", id, view: "files" }) }, renameIt,
       { label: "Export to Postman", onSelect: () => void exportCollection(row.node as Collection) }, "separator", del];
   }
 

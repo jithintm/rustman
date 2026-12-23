@@ -7,7 +7,7 @@ import { keepable, lacksSecret, withoutSecrets } from "./lib/secret";
 import { lists, newView, type TableView } from "./lib/table";
 import * as tree from "./lib/tree";
 import { scope, toVars } from "./lib/vars";
-import type { AppData, Collection, DialogState, Environment, HistoryEntry, HttpResponse, Item, Request, Run, Session, Settings, StreamEvent, Tab } from "./types";
+import type { AppData, Collection, DialogState, Environment, HistoryEntry, HttpResponse, Item, Network, Request, Run, Session, Settings, StreamEvent, Tab } from "./types";
 
 export interface Notice { title: string; description?: string; undo?: () => void; action?: { label: string; run: () => void } }
 /** A response opened as a table. It keeps its own copy of the data, for as long as the app is open. */
@@ -16,23 +16,24 @@ export interface Table { id: string; tabId: string; runId: string; name: string;
 export interface Baseline { http: HttpResponse; at: number; kept: boolean }
 interface Store {
   loaded: boolean; notices: Notice[];
-  collections: Collection[]; environments: Environment[]; activeEnvId: string | null; history: HistoryEntry[]; settings: Settings;
+  collections: Collection[]; environments: Environment[]; activeEnvId: string | null; history: HistoryEntry[]; settings: Settings; network: Network;
+  /** Why a collection and its folder are out of step, by collection. */ folderProblems: Record<string, string>; /** The Keychain did not open. */ locked: boolean;
   tabs: Tab[]; activeTabId: string | null; closed: Tab[]; runs: Record<string, Run>; dialog: DialogState; palette: boolean;
   tables: Table[]; activeTableId: string | null; /** Per tab, the run whose response was closed. */ hiddenRuns: Record<string, string>; baselines: Record<string, Baseline>;
   /** An update being installed, or waiting for a restart. */ update: { version: string; ready: boolean } | null;
 }
 export const useStore = create<Store>(() => ({
-  loaded: false, notices: [], collections: [], environments: [], activeEnvId: null, history: [], settings: make.settings(),
+  loaded: false, notices: [], collections: [], environments: [], activeEnvId: null, history: [], settings: make.settings(), network: make.network(), folderProblems: {}, locked: false,
   tabs: [], activeTabId: null, closed: [], runs: {}, dialog: null, palette: false, tables: [], activeTableId: null, hiddenRuns: {}, baselines: {}, update: null,
 }));
 const get = useStore.getState, set = useStore.setState;
 
 // ---------- persistence ----------
 let timer: ReturnType<typeof setTimeout> | undefined, writing: Promise<string | null> | null = null, written: Store | null = null, warned = false;
-const PERSISTED = ["collections", "environments", "activeEnvId", "history", "settings", "tabs", "activeTabId"] as const;
+const PERSISTED = ["collections", "environments", "activeEnvId", "history", "settings", "network", "tabs", "activeTabId"] as const;
 function snapshot(): AppData {
   const s = get();
-  return { version: 2, collections: s.collections, environments: s.environments, activeEnvId: s.activeEnvId, history: s.history, settings: s.settings, session: { tabs: s.tabs, activeTabId: s.activeTabId } };
+  return { version: 2, collections: s.collections, environments: s.environments, activeEnvId: s.activeEnvId, history: s.history, settings: s.settings, network: s.network, session: { tabs: s.tabs, activeTabId: s.activeTabId } };
 }
 /** One save at a time. Changes made during it are saved right after, together. */
 async function write(): Promise<string | null> {
@@ -50,9 +51,13 @@ export async function flush(): Promise<string | null> {
   if (failed) notify("Your changes could not be saved", failed);
   return failed;
 }
+/** Last things to do before leaving, once everything is saved. */
+export const leaving: { run: () => Promise<unknown> } = { run: async () => {} };
+const leave = () => Promise.race([leaving.run().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
 /** Saves, then quits. When saving fails the app stays open, and only a second try closes it. */
 export async function quit() {
   const failed = await flush();
+  if (!failed) await leave();
   if (!failed || warned) return api.quit();
   warned = true;
   notify("Your changes could not be saved", `${failed} Quit again to close without saving.`);
@@ -62,7 +67,7 @@ export async function restart(sure = false) {
   const busy = Object.values(get().runs).filter((r) => ["sending", "streaming"].includes(r.status)).length;
   if (busy && !sure) return set({ dialog: { kind: "confirm", title: "Restart now?", message: `${busy === 1 ? "A request or connection is" : `${busy} requests or connections are`} still open and will be stopped.`, action: "Restart", onConfirm: () => void restart(true) } });
   if (await flush()) notify("Yonder did not restart", "Your last changes could not be saved.", undefined, { label: "Restart anyway", run: () => void api.restart() });
-  else await api.restart();
+  else { await leave(); await api.restart(); }
 }
 function ready(version: string) {
   set({ update: { version, ready: true } });
@@ -88,23 +93,28 @@ function readSettings(saved: unknown): Settings {
   const all = { ...make.settings(), ...(saved ?? {}) } as Settings;
   return { ...all, looks: (Array.isArray(all.looks) ? all.looks : []).flatMap((l) => readLook(l, String(l?.id ?? make.uid())) ?? []) };
 }
-export async function load() {
+let started = false;
+export async function load(anyway = false) {
   try {
-    const { state, warning } = await api.loadState();
+    const { state, warning } = await api.loadState(anyway);
     const session = (state.session ?? {}) as Partial<Session>;
     const tabs = session.tabs?.length ? session.tabs.map((t) => ({ ...t, request: whole(t.request) })) : [newTab()];
     set({
       collections: state.collections, environments: state.environments, activeEnvId: state.activeEnvId ?? null, history: capped(state.history.map((h) => ({ ...h, request: withoutSecrets(h.request) }))),
-      settings: readSettings(state.settings), tabs, activeTabId: tabs.some((t) => t.id === session.activeTabId) ? session.activeTabId! : tabs[0].id, loaded: true,
+      settings: readSettings(state.settings), network: { ...make.network(), ...state.network }, locked: false, tabs, activeTabId: tabs.some((t) => t.id === session.activeTabId) ? session.activeTabId! : tabs[0].id, loaded: true,
       notices: warning ? [{ title: "Your saved data needed attention", description: warning }] : [],
     });
     written = get();
   } catch (e) {
     // Leave `loaded` false so nothing can overwrite a file that could not be read.
+    set({ notices: [], locked: /keychain/i.test(String(e)) });
     notify("Yonder could not open your data", String(e));
     return;
   }
+  if (started) return;
+  started = true;
   useStore.subscribe((now, before) => {
+    if (now.network !== before.network) void api.setNetwork(now.network).catch(() => {});
     if (PERSISTED.some((k) => now[k] !== before[k]) && timer === undefined) timer = setTimeout(() => void flush(), 300);
   });
   onStream(onEvent);
@@ -118,6 +128,7 @@ export const dismiss = (notice: Notice) => set((s) => ({ notices: s.notices.filt
 export const setDialog = (dialog: DialogState) => set({ dialog });
 export const setPalette = (palette: boolean) => set({ palette });
 export const patchSettings = (patch: Partial<Settings>) => set((s) => ({ settings: { ...s.settings, ...patch } }));
+export const patchNetwork = (patch: Partial<Network>) => set((s) => ({ network: { ...s.network, ...patch } }));
 export const toggleCollapsed = (id: string) => patchSettings({ collapsed: { ...get().settings.collapsed, [id]: !get().settings.collapsed[id] } });
 export const useActiveTab = () => useStore((s) => s.tabs.find((t) => t.id === s.activeTabId) ?? null);
 export const activeTab = () => get().tabs.find((t) => t.id === get().activeTabId) ?? null;
@@ -240,6 +251,22 @@ const same = (a: unknown, b: unknown): boolean => {
   const ka = Object.keys(a), kb = Object.keys(b);
   return ka.length === kb.length && ka.every((k) => same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 };
+/** Takes in what a sync with the collection's folder found. A tab without edits of its own follows. */
+export function adopt(before: Collection, after: Collection) {
+  const stale: string[] = [];
+  set((s) => {
+    const collections = s.collections.map((c) => (c.id === after.id ? after : c));
+    const tabs = s.tabs.map((t) => {
+      const old = t.savedId && tree.find([before], t.savedId)?.item, now = t.savedId && tree.find([after], t.savedId)?.item;
+      if (!old || !now || old.kind !== "request" || now.kind !== "request" || same(old, now)) return t;
+      if (isDirty(t, [before])) { stale.push(now.name); return t; }
+      const { kind: _, ...request } = structuredClone(now);
+      return { ...t, request };
+    });
+    return { collections, tabs };
+  });
+  for (const name of stale) notify(`${name} was changed in the folder`, "Your open tab has edits of its own. Saving it replaces the newer version.");
+}
 export function isDirty(tab: Tab, collections: Collection[]): boolean {
   const saved = tab.savedId ? tree.find(collections, tab.savedId)?.item : null;
   if (saved?.kind === "request") return !same(plain(tab.request), plain(saved));
@@ -286,7 +313,7 @@ export function removeAny(id: string) {
   if (!collection && !hit) return;
   set({ collections: tree.remove(before, id).filter((c) => c.id !== id) });
   const homes = hit ? [hit.collection, ...hit.parents] : [], after = tree.following(homes.at(-1)?.items ?? before, id);
-  notify(`Deleted ${(collection ?? hit!.item).name || "item"}`, undefined, () => {
+  notify(`Deleted ${(collection ?? hit!.item).name || "item"}`, collection?.folder ? `Its files in ${collection.folder} stay.` : undefined, () => {
     const now = get().collections;
     if (collection) return set({ collections: tree.place(now, collection, after) });
     // The folder may have been deleted since. The nearest one left takes the item.
@@ -368,8 +395,8 @@ function capped(history: HistoryEntry[]) {
 const patchRun = (tabId: string, runId: string, patch: Partial<Run>) => set((s) => (s.runs[tabId]?.id === runId ? { runs: { ...s.runs, [tabId]: { ...s.runs[tabId], ...patch } } } : s));
 export const scopeFor = (savedId: string | null) => { const s = get(); return scope(s.collections, s.environments, s.activeEnvId, savedId); };
 /** Request with inherited auth filled in, plus its variables. */
-export function prepare(request: Request, savedId: string | null): { request: Request; vars: Vars } {
-  return { request: { ...structuredClone(request), auth: tree.effectiveAuth(get().collections, savedId, request.auth).auth }, vars: toVars(scopeFor(savedId)) };
+export function prepare(request: Request, savedId: string | null, extra: Vars = {}): { request: Request; vars: Vars } {
+  return { request: { ...structuredClone(request), auth: tree.effectiveAuth(get().collections, savedId, request.auth).auth }, vars: { ...toVars(scopeFor(savedId)), ...extra } };
 }
 const fillWith = (vars: Vars) => (text: string) => text.replace(/\{\{([^{}]+)\}\}/g, (all, name: string) => vars[name.trim()] ?? all);
 /** The entry has the id of its run, which is how a response finds it again. */
@@ -378,9 +405,9 @@ function record(tabId: string, runId: string, request: Request, status: number, 
   set((s) => ({ history: capped([entry, ...s.history]) }));
   patchRun(tabId, runId, { entry });
 }
-/** Sends one HTTP request outside any tab. The collection runner uses it. */
-export async function execute(request: Request, savedId: string | null, runId = make.uid()): Promise<Pick<Run, "http" | "tests" | "extracted">> {
-  const { request: ready, vars } = prepare(request, savedId), envId = get().activeEnvId;
+/** Sends one HTTP request outside any tab. The collection runner uses it, with the values of a CSV row as `extra`. */
+export async function execute(request: Request, savedId: string | null, runId = make.uid(), extra: Vars = {}): Promise<Pick<Run, "http" | "tests" | "extracted">> {
+  const { request: ready, vars } = prepare(request, savedId, extra), envId = get().activeEnvId;
   const http = await api.httpSend(runId, ready, vars);
   const tests = runTests(request.assertions, http, fillWith(vars)), extracted = storeExtracted(runExtracts(request.extracts, http), envId);
   return { http, tests, extracted };

@@ -12,10 +12,10 @@ import styles from "./Palette.module.css";
 const COMMANDS: [id: string, label: string, shortcut?: string, keywords?: string[]][] = [
   ["new-tab", "New request", "⌘ T", ["tab"]], ["save", "Save request", "⌘ S"], ["import", "Import", "⌘ O", ["postman", "curl"]], ["code", "Generate code", "⌘ ⇧ C", ["curl", "snippet"]],
   ["environments", "Manage environments", "⌘ E", ["variables"]], ["themes", "Change theme", undefined, ["color", "gradient", "dark", "light", "appearance"]], ["settings", "Open settings", "⌘ ,", ["preferences"]], ["layout", "Toggle response layout", "⌘ ⇧ L", ["split", "stacked"]],
-  ["sidebar", "Toggle sidebar", "⌘ \\", ["hide", "show"]], ["cookies", "Clear cookies", undefined, ["session"]],
+  ["sidebar", "Toggle sidebar", "⌘ \\", ["hide", "show"]], ["cookies", "Cookies", undefined, ["session", "jar"]], ["clear-cookies", "Clear cookies", undefined, ["session"]], ["network", "Proxy and certificates", undefined, ["network", "tls", "mtls", "client certificate"]],
 ];
 function run(id: string) {
-  if (id !== "cookies") return void command(id);
+  if (id !== "clear-cookies") return void command(id);
   api.clearCookies().then(() => notify("Cleared cookies"), (e) => notify("Could not clear cookies", String(e)));
 }
 

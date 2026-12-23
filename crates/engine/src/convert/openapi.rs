@@ -251,14 +251,22 @@ fn scheme_auth(cx: &mut Import, name: &str, scopes: &Value, scheme: &Value) -> A
                 &scheme["flows"]["clientCredentials"]
             } else if scheme["flow"] == "application" {
                 scheme
+            } else if scheme["flows"]["authorizationCode"].is_object() {
+                &scheme["flows"]["authorizationCode"]
+            } else if scheme["flow"] == "accessCode" {
+                scheme
             } else {
                 &Value::Null
             };
             if flow.is_null() {
-                cx.warn(format!("\"{name}\": only the OAuth2 client credentials flow is supported; set a bearer token."));
+                cx.warn(format!("\"{name}\": this kind of OAuth2 sign-in is not supported; set a bearer token."));
                 a.mode = AuthMode::Bearer;
             } else {
                 a.mode = AuthMode::Oauth2;
+                a.oauth2.auth_url = text(&flow["authorizationUrl"]);
+                if !a.oauth2.auth_url.is_empty() {
+                    a.oauth2.grant = Grant::AuthorizationCode;
+                }
                 a.oauth2.token_url = text(&flow["tokenUrl"]);
                 a.oauth2.client_id = cx.secret(name, "clientId", "clientId");
                 a.oauth2.client_secret = cx.secret(name, "clientSecret", "clientSecret");

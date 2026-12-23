@@ -83,3 +83,4 @@ input, textarea, .cm-editor, .selectable { user-select: text; -webkit-user-selec
 .dropping div { display: flex; flex-direction: column; gap: 4px; text-align: center; }
 .dropping strong { font-size: 20px; font-weight: 600; }
 .dropping span { color: var(--text-secondary); }
+.boot-actions { display: flex; gap: 8px; margin-top: 12px; }

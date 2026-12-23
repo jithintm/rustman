@@ -1,6 +1,6 @@
 [package]
 name = "engine"
-version = "0.2.3"
+version = "0.3.0"
 edition = "2024"
 publish = false
 
@@ -32,6 +32,11 @@ hyper = { version = "1", features = ["server", "http1", "http2"] }
 hyper-util = { version = "0.1", features = ["server", "server-auto", "tokio"] }
 http-body-util = "0.1"
 rust_xlsxwriter = "0.107.0"
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+csv = "1"
+rustls-native-certs = "0.8"
+cookie_store = { version = "0.22", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }

@@ -1,6 +1,7 @@
 // Stands in for the Rust side when the UI runs in a plain browser (npm run dev:web). Never used in the app.
 import type { AppData, GrpcResponse, HttpResponse, Request, StreamEvent } from "@/types";
 import * as make from "./lib/make";
+import type { Cookie } from "@/types";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const saved = (over: Partial<Request>) => ({ ...make.request(over), kind: "request" as const });
@@ -12,17 +13,19 @@ function sample(): AppData {
     version: 2, activeEnvId: env.id, environments: [env, make.environment("Production")],
     collections: [{ ...make.collection("Orders API"), auth: { ...make.auth("bearer"), token: "{{token}}" }, items: [list, create, { ...make.folder("Admin"), kind: "folder", items: [saved({ name: "Delete order", method: "DELETE", url: "{{baseUrl}}/orders/1" }), saved({ name: "Get inventory", protocol: "grpc", url: "localhost:50051" })] }, saved({ name: "Live updates", protocol: "websocket", url: "wss://echo.example.com" })] }, make.collection("Payments")],
     history: [200, 404, 500, 0].map((status, i) => ({ id: make.uid(), at: Date.now() - i * 4e7, request: make.request({ url: `https://api.example.com/orders/${i}`, method: i % 2 ? "POST" : "GET" }), status, failed: status === 0, elapsedMs: 90 + i })),
-    settings: make.settings(), session: { tabs: [{ id: make.uid(), request: (({ kind: _, ...r }) => r)(create), savedId: create.id, requestTab: "body", responseTab: "body" }], activeTabId: null },
+    settings: make.settings(), network: make.network(), session: { tabs: [{ id: make.uid(), request: (({ kind: _, ...r }) => r)(create), savedId: create.id, requestTab: "body", responseTab: "body" }], activeTabId: null },
   };
 }
 const json = '{"id":12345678901234567890,"total":571.20,"currency":"EUR","paid":true,"note":null,"lines":[{"sku":"A-100","quantity":2,"price":285.60}],"links":{}}';
+let cookies: Cookie[] = [{ domain: "api.example.com", hostOnly: true, path: "/", name: "session", value: "9f2c1a", secure: true, httpOnly: true, expires: null }, { domain: "example.com", hostOnly: false, path: "/", name: "theme", value: "dark", secure: false, httpOnly: false, expires: Date.now() + 864e5 }];
+let signedIn = false, stopWaiting = () => {};
 const keptRuns = new Map<string, unknown>();
 const emit = (e: StreamEvent) => window.dispatchEvent(new CustomEvent("mock-stream", { detail: e }));
 
 export async function mock(name: string, args: Record<string, any>): Promise<unknown> {
   await wait(30);
   switch (name) {
-    case "load_state": return { state: sample(), warning: null };
+    case "load_state": if (/locked/.test(location.hash) && !args.withoutSecrets) throw "Yonder could not get the key to your saved passwords and tokens from the Keychain (User interaction is not allowed). Nothing was changed."; return { state: sample(), warning: null };
     case "http_send": {
       await wait(500);
       if (String(args.request.url).includes("fail")) throw "Could not connect to api.example.com: connection refused.";
@@ -36,6 +39,19 @@ export async function mock(name: string, args: Record<string, any>): Promise<unk
     case "import_text": case "import_file": return { format: "postman", request: null, collections: [make.collection("Imported")], environments: [], warnings: ["Scripts were not imported."] };
     case "save_table": (window as unknown as { saved: unknown }).saved = args; return 0;
     case "set_icon": return null;
+    case "list_cookies": return cookies;
+    case "clear_cookies": cookies = []; return null;
+    case "set_cookie": cookies = [...cookies.filter((c) => c.name !== args.old?.name), args.cookie]; return null;
+    case "delete_cookie": cookies = cookies.filter((c) => c.name !== args.cookie.name); return null;
+    case "sign_in": await new Promise<void>((done, stop) => { setTimeout(done, 1500); stopWaiting = () => stop("Cancelled"); }); signedIn = true; return { expires: null, renews: true };
+    case "cancel": stopWaiting(); return null;
+    case "signed_in": return signedIn ? { expires: null, renews: true } : null;
+    case "sign_out": signedIn = false; return null;
+    case "read_csv": return [["id", "name"], ["1", "Ann"], ["2", "Bo"], ["3", "Cy"]];
+    case "folder_start": return { collection: { ...args.collection, folder: `${args.parent}/${args.collection.name}` }, changed: true, notes: [], removed: [] };
+    case "folder_open": return { collection: { ...make.collection("Shared API"), folder: args.path }, changed: true, notes: [], removed: [] };
+    case "folder_sync": return { collection: args.collection, changed: false, notes: [], removed: [] };
+    case "folder_stamps": return args.paths.map(() => "1");
     case "keep_response": keptRuns.set(args.id, args.response); return null;
     case "kept_response": if (!keptRuns.has(args.id)) throw "The saved response could not be read."; return keptRuns.get(args.id);
     case "sheet_app": return "Layers";

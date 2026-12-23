@@ -192,15 +192,19 @@ fn auth_out(a: &Auth) -> Option<Value> {
         }
         AuthMode::Oauth2 => {
             let o = &a.oauth2;
-            let list = attrs(&[
-                ("grant_type", "client_credentials"),
+            let signs_in = o.grant == Grant::AuthorizationCode;
+            let mut pairs = vec![
+                ("grant_type", if signs_in { "authorization_code_with_pkce" } else { "client_credentials" }),
                 ("accessTokenUrl", &o.token_url),
                 ("clientId", &o.client_id),
                 ("clientSecret", safe(&o.client_secret)),
                 ("scope", &o.scope),
                 ("audience", &o.audience),
-            ]);
-            ("oauth2", list)
+            ];
+            if signs_in {
+                pairs.extend([("authUrl", o.auth_url.as_str()), ("redirect_uri", if o.callback.is_empty() { crate::oauth::CALLBACK } else { &o.callback })]);
+            }
+            ("oauth2", attrs(&pairs))
         }
     };
     Some(json!({ "type": kind, kind: list }))
@@ -459,8 +463,18 @@ fn auth_in(v: &Value, name: &str, warnings: &mut Vec<String>) -> Auth {
             a.place = if get("in") == "query" { KeyPlace::Query } else { KeyPlace::Header };
             AuthMode::ApiKey
         }
-        "oauth2" if get("grant_type") == "client_credentials" => {
+        "oauth2" if get("grant_type") == "client_credentials" || (get("grant_type").starts_with("authorization_code") && !get("authUrl").is_empty()) => {
+            let signs_in = get("grant_type") != "client_credentials";
+            // Postman's own callback pages cannot bring the browser back here.
+            let callback = get("redirect_uri");
+            let local = ["http://localhost", "http://127.0.0.1", "http://[::1]"].iter().any(|h| callback.starts_with(h));
+            if signs_in && !callback.is_empty() && !local {
+                warnings.push(format!("\"{name}\" signs in through {callback}. Register {} with the provider to sign in from Yonder.", crate::oauth::CALLBACK));
+            }
             a.oauth2 = OAuth2 {
+                grant: if signs_in { Grant::AuthorizationCode } else { Grant::ClientCredentials },
+                auth_url: if signs_in { get("authUrl") } else { String::new() },
+                callback: if signs_in && local && callback != crate::oauth::CALLBACK { callback } else { String::new() },
                 token_url: get("accessTokenUrl"),
                 client_id: get("clientId"),
                 client_secret: get("clientSecret"),

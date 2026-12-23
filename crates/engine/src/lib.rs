@@ -2,11 +2,15 @@
 pub mod model;
 
 pub mod convert;
+pub mod secret;
 pub mod store;
+pub mod folder;
 pub mod grpc;
 pub mod http;
 pub mod installed;
 pub mod mock;
+pub mod net;
+pub mod oauth;
 pub mod sheet;
 pub mod ws;
 
